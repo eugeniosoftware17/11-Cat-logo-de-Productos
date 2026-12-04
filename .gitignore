@@ -1,0 +1,19 @@
+# Claves y datos: nunca van a git
+.env
+db.sqlite3
+db.sqlite3-*
+media/
+
+# Se generan solos
+.venv/
+venv/
+__pycache__/
+*.pyc
+staticfiles/
+*.log
+
+# Los crea cPanel en el servidor
+passenger_wsgi.py
+tmp/
+public/
+.htaccess

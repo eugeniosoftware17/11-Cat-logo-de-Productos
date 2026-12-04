@@ -1,0 +1,7 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><strong>Copia la clave ahora.</strong> Por seguridad no se vuelve a mostrar; si la pierdes, tendrás que generar otra.</p>
+<code class="clave-nueva">{{ clave }}</code>
+<p>El sistema debe enviarla en cada consulta, en el header <code>X-API-Key</code>.</p>
+<p><a class="button" href="{% url 'admin:catalogo_claveapi_changelist' %}">Ya la copié</a></p>
+{% endblock %}

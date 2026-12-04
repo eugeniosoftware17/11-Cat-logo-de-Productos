@@ -1,0 +1,334 @@
+import base64
+import io
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
+from PIL import Image
+
+from apps.api.seguridad import LimitePorClave
+
+from .imagenes import procesar_imagen
+from .models import Categoria, ClaveAPI, Producto, Sugerencia
+from .textos import nombre_desde_archivo
+
+
+def imagen(ancho=1600, alto=1200, modo='RGB', color='red', formato='PNG', nombre='FOTO.png', **extra):
+    salida = io.BytesIO()
+    Image.new(modo, (ancho, alto), color).save(salida, formato, **extra)
+    return SimpleUploadedFile(nombre, salida.getvalue())
+
+
+class ProcesarImagenTests(SimpleTestCase):
+    def abrir(self, archivo):
+        return Image.open(io.BytesIO(procesar_imagen(archivo).read()))
+
+    def test_reduce_a_800_y_convierte_a_webp(self):
+        foto = self.abrir(imagen())
+        self.assertEqual((foto.format, foto.size), ('WEBP', (800, 600)))
+
+    def test_no_agranda_las_pequenas(self):
+        self.assertEqual(self.abrir(imagen(300, 200)).size, (300, 200))
+
+    def test_conserva_transparencia(self):
+        foto = self.abrir(imagen(50, 50, 'RGBA', (255, 0, 0, 0)))
+        self.assertEqual(foto.mode, 'RGBA')
+        self.assertEqual(foto.getpixel((10, 10))[3], 0)
+
+    def test_transparencia_en_png_de_paleta(self):
+        self.assertEqual(self.abrir(imagen(50, 50, 'P', 0, transparency=0)).mode, 'RGBA')
+
+    def test_endereza_segun_exif_y_quita_los_datos(self):
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        foto = self.abrir(imagen(400, 200, formato='JPEG', exif=exif))
+        self.assertEqual(foto.size, (200, 400))
+        self.assertFalse(foto.getexif())
+
+    def test_cmyk(self):
+        self.assertEqual(self.abrir(imagen(50, 50, 'CMYK', 0, 'JPEG')).mode, 'RGB')
+
+    def test_rechaza_lo_que_no_es_imagen(self):
+        for datos in (b'hola', b'', b'<svg xmlns="http://www.w3.org/2000/svg"/>', imagen().read()[:60]):
+            with self.subTest(datos=datos[:10]), self.assertRaises(ValidationError):
+                procesar_imagen(ContentFile(datos))
+
+    def test_rechaza_mas_de_10_mb(self):
+        with self.assertRaisesMessage(ValidationError, '10 MB'):
+            procesar_imagen(ContentFile(b'0' * (10 * 1024 * 1024 + 1)))
+
+    def test_nombre_desde_archivo(self):
+        self.assertEqual(nombre_desde_archivo('corona-PN.png', {'PN': 'PEQUEÑA'}), 'CORONA PEQUEÑA')
+        self.assertEqual(nombre_desde_archivo('iphone_15 pro.v2.jpg'), 'IPHONE 15 PRO.V2')
+
+
+class ConFotos(TestCase):
+    """Las fotos de las pruebas van a una carpeta temporal, nunca a R2 ni a media/."""
+
+    def setUp(self):
+        carpeta = tempfile.TemporaryDirectory()
+        self.addCleanup(carpeta.cleanup)
+        self.media = Path(carpeta.name)
+        ajustes = override_settings(MEDIA_ROOT=carpeta.name, STORAGES={
+            'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage', 'OPTIONS': {'allow_overwrite': True}},
+            'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+        ajustes.enable()
+        self.addCleanup(ajustes.disable)
+        cache.clear()
+        self.cervezas = Categoria.objects.create(nombre='cervezas')
+        self.celulares = Categoria.objects.create(nombre='Celulares')
+
+    def fotos(self):
+        return sorted(p.relative_to(self.media).as_posix() for p in self.media.rglob('*.webp'))
+
+
+class ProductoTests(ConFotos):
+    def crear(self, **datos):
+        return Producto.objects.create(**{'nombre': 'corona pequeña', 'categoria': self.cervezas, 'foto': imagen()} | datos)
+
+    def test_mayusculas_y_ruta(self):
+        p = self.crear()
+        self.assertEqual(p.nombre, 'CORONA PEQUEÑA')
+        self.assertEqual(self.fotos(), [f'productos/cervezas/{p.codigo}.webp'])
+
+    def test_reemplazar_foto(self):
+        p = self.crear()
+        url = p.foto_url
+        with self.captureOnCommitCallbacks(execute=True):
+            p.foto = imagen(100, 100)
+            p.save()
+        self.assertEqual(len(self.fotos()), 1)
+        with Image.open(self.media / p.foto.name) as foto:
+            self.assertEqual(foto.size, (100, 100))
+        self.assertNotEqual(p.foto_url, url)
+
+    def test_peso_de_la_foto(self):
+        p = self.crear()
+        self.assertEqual(p.foto_peso, (self.media / p.foto.name).stat().st_size)
+        p.foto = ''
+        p.save()
+        self.assertEqual(p.foto_peso, 0)
+
+    def test_guardar_sin_tocar_la_foto_no_la_cambia(self):
+        p = Producto.objects.get(pk=self.crear().pk)
+        url = p.foto_url
+        p.marca = 'Modelo'
+        p.save()
+        self.assertEqual(p.foto_url, url)
+
+    def test_la_direccion_de_la_foto_no_cambia(self):
+        """Los otros sistemas la tienen guardada."""
+        p = Producto.objects.get(pk=self.crear().pk)
+        ruta, url = p.foto.name, p.foto_url
+        with self.captureOnCommitCallbacks(execute=True):
+            p.categoria = self.celulares
+            p.save()
+            self.assertEqual(p.foto_url, url)
+            p.foto = imagen(100, 100)
+            p.save()
+        self.assertEqual(self.fotos(), [ruta])
+        self.assertEqual(Producto.objects.get().foto.name, ruta)
+
+    def test_quitar_foto_la_borra(self):
+        p = self.crear()
+        with self.captureOnCommitCallbacks(execute=True):
+            p.foto = ''
+            p.save()
+        self.assertEqual(self.fotos(), [])
+
+    def test_borrar_producto_borra_la_foto(self):
+        p = self.crear()
+        with self.captureOnCommitCallbacks(execute=True):
+            p.delete()
+        self.assertEqual(self.fotos(), [])
+
+
+class PanelTests(ConFotos):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(User.objects.create_superuser('admin'))
+        self.url_carga = reverse('admin:catalogo_producto_carga')
+
+    def datos(self, **extra):
+        return {'nombre': 'presidente', 'categoria': self.cervezas.pk, 'marca': '', 'modelo': '', 'activo': 'on'} | extra
+
+    def test_paginas_abren(self):
+        p = Producto.objects.create(nombre='A', categoria=self.cervezas, foto=imagen())
+        urls = [reverse(f'admin:catalogo_{m}_{v}') for m in ('categoria', 'producto', 'claveapi', 'abreviatura') for v in ('changelist', 'add')]
+        for url in urls + [self.url_carga, reverse('admin:catalogo_producto_change', args=[p.pk])]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_crear_con_foto_y_no_repetir_nombre(self):
+        url = reverse('admin:catalogo_producto_add')
+        self.assertEqual(self.client.post(url, self.datos(foto=imagen())).status_code, 302)
+        self.assertEqual(len(self.fotos()), 1)
+        self.assertContains(self.client.post(url, self.datos()), 'Ya existe un producto con ese nombre')
+        self.assertContains(self.client.post(url, self.datos(nombre='x', foto=SimpleUploadedFile('a.png', b'no'))), 'errorlist')
+        self.assertEqual(Producto.objects.count(), 1)
+
+    def test_buscar_sin_acentos(self):
+        Producto.objects.create(nombre='corona pequeña', categoria=self.cervezas)
+        for texto in ('pequena', 'PEQUEÑA'):
+            self.assertContains(self.client.get(reverse('admin:catalogo_producto_changelist'), {'q': texto}), 'CORONA PEQUEÑA')
+
+    def test_filtro_por_grupo(self):
+        bebidas = Categoria.objects.create(nombre='bebidas')
+        Categoria.objects.filter(pk=self.cervezas.pk).update(padre=bebidas)
+        Producto.objects.create(nombre='corona', categoria=self.cervezas)
+        Producto.objects.create(nombre='iphone', categoria=self.celulares)
+        r = self.client.get(reverse('admin:catalogo_producto_changelist'), {'grupo': bebidas.pk})
+        self.assertContains(r, 'CORONA')
+        self.assertNotContains(r, 'IPHONE')
+        self.assertEqual([p['texto'] for p in r.context_data['dentro']], ['CERVEZAS'])
+
+    def test_un_grupo_no_va_dentro_de_otro(self):
+        self.cervezas.padre = self.celulares
+        self.cervezas.full_clean()
+        self.cervezas.save()
+        self.celulares.padre = Categoria.objects.create(nombre='x')
+        with self.assertRaises(ValidationError):
+            self.celulares.full_clean()
+
+    def test_carga_masiva(self):
+        Producto.objects.create(nombre='PRESIDENTE', categoria=self.cervezas)
+        respuesta = self.client.post(self.url_carga, {'categoria': self.cervezas.pk, 'fotos': [
+            imagen(nombre='CORONA-PN.png'), imagen(nombre='presidente.png'), SimpleUploadedFile('mala.png', b'no')]})
+        self.assertContains(respuesta, 'no es una imagen válida')
+        self.assertEqual(list(Producto.objects.values_list('nombre', flat=True)), ['CORONA PEQUEÑA', 'PRESIDENTE'])
+        self.assertEqual(len(self.fotos()), 2)
+
+    def test_carga_de_una_en_una(self):
+        r = self.client.post(self.url_carga, {'categoria': self.cervezas.pk, 'fotos': imagen(nombre='BRUGAL.png')},
+                             headers={'accept': 'application/json'})
+        self.assertTrue(r.json()['resultados'][0]['ok'])
+
+    def test_carga_exige_entrar(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url_carga).status_code, 302)
+
+    def test_clave_se_muestra_una_vez_y_no_se_guarda(self):
+        r = self.client.post(reverse('admin:catalogo_claveapi_add'), {'sistema': 'Bar Cloud', 'activa': 'on', 'categorias': [self.cervezas.pk]})
+        clave = r.context_data['clave']
+        self.assertContains(r, clave)
+        guardada = ClaveAPI.objects.get()
+        self.assertNotIn(clave, str(vars(guardada)))
+        self.assertEqual(self.client.get('/api/categorias/', headers={'x-api-key': clave}).json(), [{'nombre': 'CERVEZAS', 'slug': 'cervezas', 'grupo': None}])
+        # Al generar otra, la anterior deja de servir
+        r = self.client.post(reverse('admin:catalogo_claveapi_changelist'), {'action': 'generar_otra', '_selected_action': guardada.pk})
+        self.assertEqual(self.client.get('/api/categorias/', headers={'x-api-key': clave}).status_code, 401)
+        self.assertEqual(self.client.get('/api/categorias/', headers={'x-api-key': r.context_data['clave']}).status_code, 200)
+
+
+class ApiTests(ConFotos):
+    def setUp(self):
+        super().setUp()
+        self.corona = Producto.objects.create(nombre='corona pequeña', categoria=self.cervezas, foto=imagen())
+        self.iphone = Producto.objects.create(nombre='iphone 15', categoria=self.celulares)
+        self.clave = ClaveAPI(sistema='Bar Cloud')
+        self.texto = self.clave.generar()
+        self.clave.save()
+        self.clave.categorias.add(self.cervezas)
+
+    def pedir(self, ruta, **datos):
+        return self.client.get('/api/' + ruta, datos, headers={'x-api-key': self.texto})
+
+    def nombres(self, **datos):
+        return [p['nombre'] for p in self.pedir('productos/', **datos).json()['results']]
+
+    def test_sin_clave_o_desactivada(self):
+        self.assertEqual(self.client.get('/api/productos/').status_code, 401)
+        self.assertEqual(self.client.get('/api/productos/', headers={'x-api-key': 'mala'}).status_code, 401)
+        ClaveAPI.objects.update(activa=False)
+        self.assertEqual(self.pedir('productos/').status_code, 401)
+
+    def test_el_panel_no_da_acceso_a_la_api(self):
+        self.client.force_login(User.objects.create_superuser('admin'))
+        self.assertEqual(self.client.get('/api/productos/').status_code, 401)
+
+    def test_solo_ve_sus_categorias(self):
+        self.assertEqual([c['slug'] for c in self.pedir('categorias/').json()], ['cervezas'])
+        self.assertEqual(self.nombres(), ['CORONA PEQUEÑA'])
+        self.assertEqual(self.nombres(categoria='celulares'), [])
+        self.assertEqual(self.nombres(buscar='iphone'), [])
+        self.assertEqual(self.pedir(f'productos/{self.iphone.codigo}/').status_code, 404)
+
+    def test_un_grupo_incluye_sus_categorias(self):
+        bebidas = Categoria.objects.create(nombre='bebidas')
+        Categoria.objects.filter(pk=self.cervezas.pk).update(padre=bebidas)
+        self.clave.categorias.set([bebidas])
+        self.assertEqual([(c['slug'], c['grupo']) for c in self.pedir('categorias/').json()], [('bebidas', None), ('cervezas', 'bebidas')])
+        for categoria in ('bebidas', 'cervezas'):
+            self.assertEqual(self.nombres(categoria=categoria), ['CORONA PEQUEÑA'])
+        self.assertEqual(self.pedir(f'productos/{self.iphone.codigo}/').status_code, 404)
+        Categoria.objects.filter(pk=bebidas.pk).update(activa=False)
+        self.assertEqual(self.nombres(), [])
+
+    def test_permiso_de_una_categoria_no_abre_todo_el_grupo(self):
+        bebidas = Categoria.objects.create(nombre='bebidas')
+        Categoria.objects.update(padre=bebidas)
+        Categoria.objects.filter(pk=bebidas.pk).update(padre=None)
+        self.assertEqual(self.nombres(categoria='bebidas'), ['CORONA PEQUEÑA'])
+
+    def test_detalle(self):
+        self.assertEqual(self.pedir(f'productos/{self.corona.codigo}/').json(), {
+            'codigo': self.corona.codigo, 'nombre': 'CORONA PEQUEÑA', 'categoria': 'cervezas', 'grupo': None, 'marca': '', 'modelo': '',
+            'foto_url': f'http://testserver/media/productos/cervezas/{self.corona.codigo}.webp?v=1'})
+
+    def test_buscar(self):
+        self.assertEqual(self.nombres(buscar='Pequena corona'), ['CORONA PEQUEÑA'])
+
+    def test_inactivos_no_salen(self):
+        Producto.objects.update(activo=False)
+        self.assertEqual(self.nombres(), [])
+
+    def test_solo_lectura(self):
+        self.assertEqual(self.client.post('/api/productos/', {}, headers={'x-api-key': self.texto}).status_code, 405)
+
+    def test_limite_de_peticiones(self):
+        with patch.object(LimitePorClave, 'THROTTLE_RATES', {'clave': '2/min'}):
+            self.assertEqual([self.pedir('categorias/').status_code for _ in range(3)], [200, 200, 429])
+
+    def sugerir(self, **datos):
+        datos = {'nombre': 'mangú', 'negocio': 'Doña María', 'categoria': 'cervezas',
+                 'foto': base64.b64encode(imagen().read()).decode()} | datos
+        return self.client.post('/api/sugerencias/', datos, 'application/json', headers={'x-api-key': self.texto})
+
+    def test_foto_de_un_negocio_se_revisa_y_se_agrega(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.sugerir().status_code, 201)
+            self.assertEqual(self.sugerir().status_code, 201)  # la misma otra vez: no se repite
+        s = Sugerencia.objects.get()
+        self.assertEqual(self.nombres(buscar='mangu'), [])
+        self.client.force_login(User.objects.create_superuser('admin'))
+        lista = reverse('admin:catalogo_sugerencia_changelist')
+        self.assertContains(self.client.get(lista), 'Doña María')
+        url = reverse('admin:catalogo_sugerencia_change', args=[s.pk])
+        self.assertContains(self.client.get(url), 'Agregar al catálogo')
+        self.assertContains(self.client.post(url, {'nombre': 'corona pequeña', 'categoria': self.cervezas.pk}), 'Ya tienes un producto')
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, {'nombre': 'mangú', 'categoria': self.cervezas.pk}), lista)
+        self.assertEqual(self.nombres(buscar='mangu'), ['MANGÚ'])
+        self.assertFalse(Sugerencia.objects.exists())
+        self.assertEqual(len(self.fotos()), 2)
+
+    def test_el_panel_muestra_primero_los_que_empiezan_con_esas_letras(self):
+        for nombre in ('AGUA ZETA', 'ZUMO'):
+            Producto.objects.create(nombre=nombre, categoria=self.cervezas)
+        self.client.force_login(User.objects.create_superuser('admin'))
+        r = self.client.get(reverse('admin:catalogo_producto_changelist'), {'q': 'z'})
+        self.assertEqual([p.nombre for p in r.context['cl'].result_list], ['ZUMO', 'AGUA ZETA'])
+
+    def test_sugerencias_que_no_se_guardan(self):
+        self.assertEqual(self.sugerir(nombre='Corona pequena').status_code, 200)  # ya está en el catálogo
+        self.assertEqual(self.sugerir(foto='???').status_code, 400)
+        self.assertEqual(self.sugerir(foto=base64.b64encode(b'no').decode()).status_code, 400)
+        self.assertEqual(self.client.post('/api/sugerencias/', {}, 'application/json').status_code, 401)
+        self.assertFalse(Sugerencia.objects.exists())

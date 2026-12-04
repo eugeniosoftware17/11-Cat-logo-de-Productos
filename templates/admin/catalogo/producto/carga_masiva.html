@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">{% endblock %}
+{% block content %}
+<p class="ayuda">El nombre de cada archivo será el nombre del producto: <strong>CORONA-PN.png</strong> se guarda como <strong>CORONA PEQUEÑA</strong>.
+Si el producto ya existe en la categoría, solo se le cambia la foto.</p>
+<form method="post" enctype="multipart/form-data" id="carga" class="carga">
+  {% csrf_token %}
+  <div>{{ form.categoria.errors }}{{ form.categoria.label_tag }}{{ form.categoria }}
+    <a href="{% url 'admin:catalogo_categoria_add' %}">Crear una categoría</a></div>
+  <div>{{ form.fotos.errors }}{{ form.fotos.label_tag }}{{ form.fotos }}</div>
+  <div class="submit-row"><input type="submit" value="Subir fotos" class="default"></div>
+</form>
+<p id="avance" role="status"></p>
+<table class="carga-tabla" id="tabla" {% if not resultados %}hidden{% endif %}>
+  <thead><tr><th>Archivo</th><th>Producto</th><th>Resultado</th></tr></thead>
+  <tbody>
+  {% for r in resultados %}
+    <tr><td>{{ r.archivo }}</td>
+    <td>{% if r.id %}<a href="{% url 'admin:catalogo_producto_change' r.id %}">{{ r.nombre }}</a>{% else %}{{ r.nombre }}{% endif %}</td>
+    <td {% if not r.ok %}class="carga-error"{% endif %}>{{ r.mensaje }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<script src="{% static 'carga.js' %}" data-productos="{% url 'admin:catalogo_producto_changelist' %}"></script>
+{% endblock %}

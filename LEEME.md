@@ -1,0 +1,80 @@
+# Catálogo de Productos — Cloud Tech System
+
+Depósito central de productos con foto. Los demás sistemas lo consultan por API.
+
+## En tu PC
+```
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+copy .env.example .env          (y pon una SECRET_KEY)
+.venv\Scripts\python manage.py migrate
+.venv\Scripts\python manage.py createsuperuser
+.venv\Scripts\python manage.py runserver 8040
+```
+Panel: http://localhost:8040/
+
+`DB_ENGINE` en el `.env` elige la base: `mysql` (la del servidor) o `sqlite` (solo en tu PC).
+Con `mysql`, la primera vez corre también `python manage.py createcachetable`.
+Las pruebas se corren con SQLite: `$env:DB_ENGINE='sqlite'; python manage.py test; Remove-Item Env:DB_ENGINE`
+
+Sin datos de R2, las fotos se guardan en `media/`.
+
+## Cloudflare R2
+1. Crea el bucket y actívale el acceso público (dominio propio, o r2.dev para probar).
+2. Crea un token de API de R2 con permiso de **lectura y escritura de objetos**, solo para ese bucket.
+3. Llena las cinco variables `R2_...` del `.env`.
+4. Comprueba que todo funciona: `python manage.py probar_r2`
+
+Configura R2 antes de subir los productos de verdad: las fotos que estén en `media/` no se pasan solas.
+
+## API
+Cada sistema manda su clave en el header `X-API-Key`. La clave se crea en el panel (Claves de API) y se ve una sola vez.
+Guárdala en el `.env` del otro sistema y haz la consulta desde su servidor, nunca desde el navegador.
+
+| Consulta | Devuelve |
+|---|---|
+| `GET /api/categorias/` | Categorías permitidas |
+| `GET /api/productos/?categoria=bebidas` | Productos de todo el grupo |
+| `GET /api/productos/?categoria=cervezas` | Productos de la categoría |
+| `GET /api/productos/?buscar=corona` | Búsqueda por nombre |
+| `GET /api/productos/<codigo>/` | Un producto |
+
+Las listas traen 50 productos por página (`?page=2`, `?por_pagina=200` como máximo). `next` es la página siguiente.
+Si un sistema pasa el límite (`API_LIMITE`), recibe el error 429.
+
+```python
+import requests
+r = requests.get('https://TU-DOMINIO/api/productos/', params={'buscar': 'corona'},
+                 headers={'X-API-Key': CLAVE}, timeout=10)
+r.json()['results']
+```
+
+### Fotos por revisar
+
+Cuando un negocio sube una foto propia, su sistema la manda con `POST /api/sugerencias/` y la misma clave:
+`{"nombre": "...", "negocio": "...", "categoria": "slug", "foto": "imagen en base64"}`.
+Aparece en **Por revisar** del panel. No entra al catálogo hasta que la agregas. Si el producto ya existe, no avisa.
+
+## cPanel (BanaHosting)
+1. Python App con Python 3.13, y una base MySQL con su usuario (MySQL 8.0.11+ o MariaDB 10.5+).
+2. Trae el código a la carpeta de la aplicación.
+3. `passenger_wsgi.py` (no está en git, se edita en el servidor):
+   ```python
+   import os, sys
+   sys.path.insert(0, os.path.dirname(__file__))
+   from config.wsgi import application
+   ```
+4. Crea el `.env` con `DEBUG=False`, `ALLOWED_HOSTS`, los datos de MySQL (aquí `DB_HOST=localhost`) y los de R2.
+5. Con el entorno activado:
+   ```
+   pip install -r requirements.txt
+   python manage.py migrate
+   python manage.py createcachetable
+   python manage.py collectstatic --noinput
+   python manage.py createsuperuser
+   python manage.py probar_r2
+   ```
+   Si `mysqlclient` no se puede instalar, quita su línea de `requirements.txt` en el servidor: se usa PyMySQL.
+6. Activa "Force HTTPS Redirect" en Dominios y reinicia la aplicación.
+
+Para actualizar: traer el código, `pip install`, `migrate`, `collectstatic` y reiniciar.
