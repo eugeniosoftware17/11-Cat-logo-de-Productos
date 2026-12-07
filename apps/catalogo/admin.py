@@ -1,3 +1,5 @@
+import logging
+
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
@@ -10,10 +12,13 @@ from django.urls import path
 from django.utils.html import format_html
 from django.utils.http import urlencode
 
+from . import instrucciones
 from .carga import cargar_foto
+from .imagenes import ERRORES_R2, explicar_error_r2
 from .models import Abreviatura, Categoria, ClaveAPI, Producto, Sugerencia
 from .textos import en_mayusculas, normalizar
 
+log = logging.getLogger(__name__)
 ESPACIO_GRATIS = 10 * 1024 ** 3  # 10 GB de Cloudflare R2
 
 admin.site.site_header = 'Catálogo de Productos'
@@ -66,8 +71,19 @@ class FiltroGrupo(admin.SimpleListFilter):
         return queryset
 
 
+class AvisaSiFallaR2:
+    """Si Cloudflare no recibe la foto, lo dice en el panel en vez de mostrar un error 500. No se guarda nada."""
+    def changeform_view(self, request, *args, **kwargs):
+        try:
+            return super().changeform_view(request, *args, **kwargs)
+        except ERRORES_R2 as error:
+            log.exception('Cloudflare R2 no recibió la foto')
+            self.message_user(request, explicar_error_r2(error), messages.ERROR)
+            return redirect(request.get_full_path())
+
+
 @admin.register(Producto)
-class ProductoAdmin(admin.ModelAdmin):
+class ProductoAdmin(AvisaSiFallaR2, admin.ModelAdmin):
     list_display = ['miniatura', 'nombre', 'detalle']
     list_display_links = ['miniatura', 'nombre']
     actions = ['activar', 'desactivar']
@@ -196,7 +212,8 @@ class ClaveAPIAdmin(admin.ModelAdmin):
         # Se muestra en la misma respuesta: así la clave nunca queda en una cookie ni en la sesión
         return TemplateResponse(request, 'admin/catalogo/clave_creada.html', {
             **self.admin_site.each_context(request), 'opts': self.opts,
-            'title': f'Clave de {obj.sistema}', 'clave': clave})
+            'title': f'Clave de {obj.sistema}', 'clave': clave,
+            'bloques': instrucciones.para_catalogo(request, clave, obj.categorias.all())})
 
     def response_add(self, request, obj, post_url_continue=None):
         return self._mostrar(request, obj, request.clave_nueva)
@@ -223,7 +240,7 @@ class SugerenciaForm(forms.ModelForm):
 
 
 @admin.register(Sugerencia)
-class SugerenciaAdmin(admin.ModelAdmin):
+class SugerenciaAdmin(AvisaSiFallaR2, admin.ModelAdmin):
     form = SugerenciaForm
     list_display = ['miniatura', 'nombre', 'detalle']
     list_display_links = ['miniatura', 'nombre']

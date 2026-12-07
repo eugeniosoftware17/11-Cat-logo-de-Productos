@@ -6,7 +6,7 @@ django-storages==1.14.6
 djangorestframework==3.18.3
 jmespath==1.1.0
 mysqlclient==2.3.2
-pillow==13.0.0
+pillow==12.2.0
 PyMySQL==1.2.4
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.4

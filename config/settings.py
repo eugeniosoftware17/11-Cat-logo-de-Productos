@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'apps.catalogo',
+    'apps.alojamiento',
     'apps.api',
 ]
 
@@ -154,3 +155,16 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     CSRF_TRUSTED_ORIGINS = ['https://' + h.replace('*', '').lstrip('.') for h in ALLOWED_HOSTS if h != '*']
+
+# Para no mezclarse con otro sistema abierto en el mismo equipo
+SESSION_COOKIE_NAME = 'catalogo_sesion'
+CSRF_COOKIE_NAME = 'catalogo_csrf'
+
+# Los errores quedan en stderr.log, en la carpeta de la aplicación en cPanel
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'errores': {'class': 'logging.StreamHandler', 'level': 'ERROR', 'filters': ['en_servidor']}},
+    'filters': {'en_servidor': {'()': 'django.utils.log.RequireDebugFalse'}},
+    'root': {'handlers': ['errores']},
+}

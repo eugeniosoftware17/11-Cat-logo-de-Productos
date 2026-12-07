@@ -1,7 +1,31 @@
 {% extends "admin/base_site.html" %}
+{% load admin_urls %}
 {% block content %}
-<p><strong>Copia la clave ahora.</strong> Por seguridad no se vuelve a mostrar; si la pierdes, tendrás que generar otra.</p>
-<code class="clave-nueva">{{ clave }}</code>
-<p>El sistema debe enviarla en cada consulta, en el header <code>X-API-Key</code>.</p>
-<p><a class="button" href="{% url 'admin:catalogo_claveapi_changelist' %}">Ya la copié</a></p>
+<p class="aviso-clave"><strong>Copia todo ahora.</strong> Por seguridad la clave no se vuelve a mostrar; si la pierdes, tendrás que generar otra.
+{% if api %}Solo sirve en <code>{{ api }}</code>.{% else %}Solo sirve para consultar el catálogo.{% endif %}</p>
+
+<div class="copiable">
+  <div class="copiable-titulo"><h2>La clave</h2><button type="button" class="boton" data-copiar="clave">Copiar</button></div>
+  <pre id="clave"><code>{{ clave }}</code></pre>
+</div>
+
+{% for b in bloques %}
+<div class="copiable">
+  <div class="copiable-titulo">
+    <div><h2>{{ b.titulo }}</h2><p>{{ b.ayuda }}</p></div>
+    <button type="button" class="boton{% if forloop.first %} principal{% endif %}" data-copiar="bloque-{{ forloop.counter }}">Copiar</button>
+  </div>
+  <pre id="bloque-{{ forloop.counter }}"{% if b.archivo %} data-archivo="{{ b.archivo }}"{% endif %}><code>{{ b.texto }}</code></pre>
+</div>
+{% endfor %}
+
+<p><a class="button" href="{% url opts|admin_urlname:'changelist' %}">Ya lo copié</a></p>
+<script>
+for (const b of document.querySelectorAll('[data-copiar]')) b.onclick = async () => {
+  const texto = document.getElementById(b.dataset.copiar).innerText;
+  try { await navigator.clipboard.writeText(texto); b.textContent = 'Copiado ✓'; }
+  catch { getSelection().selectAllChildren(document.getElementById(b.dataset.copiar)); b.textContent = 'Usa Ctrl + C'; }
+  setTimeout(() => { b.textContent = 'Copiar'; }, 2000);
+};
+</script>
 {% endblock %}

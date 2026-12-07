@@ -1,9 +1,14 @@
 """Carga masiva: el nombre de cada archivo es el nombre del producto."""
+import logging
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from .imagenes import ERRORES_R2, explicar_error_r2
 from .models import Abreviatura, Producto
 from .textos import nombre_desde_archivo
+
+log = logging.getLogger(__name__)
 
 
 def cargar_foto(categoria, archivo):
@@ -22,4 +27,7 @@ def cargar_foto(categoria, archivo):
             producto.save()
     except ValidationError as error:
         return resumen | {'mensaje': ' '.join(error.messages)}
+    except ERRORES_R2 as error:
+        log.exception('Cloudflare R2 no recibió la foto')
+        return resumen | {'mensaje': explicar_error_r2(error)}
     return resumen | {'ok': True, 'id': producto.pk, 'mensaje': 'Creado' if nuevo else 'Ya existía: foto actualizada'}

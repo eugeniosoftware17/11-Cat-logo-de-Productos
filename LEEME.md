@@ -28,7 +28,7 @@ Sin datos de R2, las fotos se guardan en `media/`.
 Configura R2 antes de subir los productos de verdad: las fotos que estén en `media/` no se pasan solas.
 
 ## API
-Cada sistema manda su clave en el header `X-API-Key`. La clave se crea en el panel (Claves de API) y se ve una sola vez.
+Cada sistema manda su clave en el header `X-API-Key`. La clave se crea en el panel (Catálogo → Claves de API) y se ve una sola vez.
 Guárdala en el `.env` del otro sistema y haz la consulta desde su servidor, nunca desde el navegador.
 
 | Consulta | Devuelve |
@@ -54,6 +54,41 @@ r.json()['results']
 Cuando un negocio sube una foto propia, su sistema la manda con `POST /api/sugerencias/` y la misma clave:
 `{"nombre": "...", "negocio": "...", "categoria": "slug", "foto": "imagen en base64"}`.
 Aparece en **Por revisar** del panel. No entra al catálogo hasta que la agregas. Si el producto ya existe, no avisa.
+
+## Alojamiento
+
+Archivos de cada proyecto (imágenes y documentos), en carpetas, guardados en R2 dentro de `alojamiento/`.
+En el panel: **Alojamiento** → crea un proyecto → crea carpetas y sube archivos. Se ve el peso de cada archivo,
+de cada carpeta (con sus subcarpetas) y de cada proyecto, y cuánto queda de los 10 GB gratis de R2.
+
+- **Imágenes** (JPG, PNG, WebP, GIF, BMP, TIFF, hasta 20 MB): se pasan a WebP y se reducen a 1920 px de ancho.
+- **Documentos** (PDF, Word, Excel, PowerPoint, ODT, ODS, TXT, CSV, hasta 20 MB): se revisa que sean de verdad lo que dicen y se guardan tal cual.
+- Videos todavía no.
+- Si subes un archivo con el mismo nombre en la misma carpeta, se reemplaza.
+- Al borrar un archivo, una carpeta o un proyecto, sus archivos también se borran de R2.
+- Por ahora los enlaces son públicos: quien tenga el enlace puede abrir el archivo.
+
+### API del alojamiento
+
+Tiene **sus propias claves**, aparte de las del catálogo: se crean en **Alojamiento → Claves de API** y empiezan con `aloj_`.
+Una clave del alojamiento no sirve para buscar productos, y una del catálogo no sirve aquí.
+Cada clave solo ve los proyectos que tenga marcados. Se manda igual, en el header `X-API-Key`.
+
+| Consulta | Hace |
+|---|---|
+| `GET /api/alojamiento/proyectos/` | Proyectos con su peso y el de cada carpeta |
+| `GET /api/alojamiento/archivos/?proyecto=bar-cloud` | Todos los archivos del proyecto (50 por página) |
+| `GET /api/alojamiento/archivos/?proyecto=bar-cloud&carpeta=Fotos/Local` | Solo los que están en esa carpeta |
+| `POST /api/alojamiento/archivos/` | Sube un archivo (multipart: `proyecto`, `carpeta`, `archivo`). Las carpetas que falten se crean solas |
+| `GET /api/alojamiento/archivos/<id>/` | Un archivo |
+| `DELETE /api/alojamiento/archivos/<id>/` | Lo borra, también de R2 |
+
+```python
+with open('contrato.pdf', 'rb') as f:
+    r = requests.post('https://TU-DOMINIO/api/alojamiento/archivos/', headers={'X-API-Key': CLAVE}, timeout=60,
+                      data={'proyecto': 'bar-cloud', 'carpeta': 'Contratos/2026'}, files={'archivo': f})
+r.json()['url']   # 201 si es nuevo, 200 si reemplazó uno
+```
 
 ## cPanel (BanaHosting)
 1. Python App con Python 3.13, y una base MySQL con su usuario (MySQL 8.0.11+ o MariaDB 10.5+).

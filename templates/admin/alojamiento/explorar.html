@@ -1,0 +1,136 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block content %}
+{# Solo lo de adentro de #explorador se cambia al buscar, ordenar, entrar a una carpeta, subir o eliminar #}
+<div id="explorador" data-titulo="{{ title }}">
+<nav class="ruta" aria-label="Carpetas">
+  <a href="{% url 'admin:alojamiento_proyecto_changelist' %}" data-completa>Alojamiento</a> /
+  {% if camino %}<a href="{% url 'admin:alojamiento_proyecto_explorar' proyecto.pk %}">{{ proyecto.nombre }}</a>{% else %}<span>{{ proyecto.nombre }}</span>{% endif %}
+  {% for c in camino %} / {% if forloop.last %}<span>{{ c.nombre }}</span>{% else %}<a href="{% url 'admin:alojamiento_proyecto_carpeta' proyecto.pk c.pk %}">{{ c.nombre }}</a>{% endif %}{% endfor %}
+</nav>
+<p class="peso">{% if actual %}Esta carpeta: <strong>{{ peso|filesizeformat }}</strong> en {{ total }} archivo{{ total|pluralize }} (con sus subcarpetas).
+  Todo el proyecto: {{ peso_proyecto|filesizeformat }}.{% else %}Todo el proyecto: <strong>{{ peso|filesizeformat }}</strong> en {{ total }} archivo{{ total|pluralize }}.{% endif %}</p>
+
+<div class="barra">
+  {% if puede_cambiar %}
+  <form method="post" enctype="multipart/form-data" id="subida" class="subida" data-peso-imagen="{{ peso_imagen }}" data-peso-documento="{{ peso_documento }}"
+        data-destino="{% if actual %}{{ actual.nombre }}{% else %}{{ proyecto.nombre }}{% endif %}">{% csrf_token %}
+    <input type="hidden" name="accion" value="subir">
+    <input type="file" name="archivos" id="archivos" multiple accept="{{ aceptados }}" class="oculto" tabindex="-1" aria-hidden="true">
+    <label for="archivos" class="boton principal" tabindex="0" role="button" aria-label="Subir archivos"
+           title="Imágenes (se pasan a WebP, 1920 px) y PDF, Word, Excel, PowerPoint, TXT o CSV. Hasta {{ peso_documento|filesizeformat }} cada uno.">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg>Subir archivos</label>
+  </form>
+  <button type="button" class="boton" id="abrir-carpeta" aria-expanded="false" aria-controls="nueva-carpeta">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v10H3zM12 12v5M9.5 14.5h5"/></svg>Nueva carpeta</button>
+  {% endif %}
+  <span class="separa"></span>
+  {% if actual %}{% if puede_cambiar %}
+  <button type="button" class="boton" data-renombrar data-tipo="carpeta" data-id="{{ actual.pk }}" data-nombre="{{ actual.nombre }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>Renombrar carpeta</button>
+  <button type="button" class="boton peligro" data-eliminar data-tipo="carpeta" data-id="{{ actual.pk }}" data-nombre="{{ actual.nombre }}"
+          data-volver="{% if actual.padre_id %}{% url 'admin:alojamiento_proyecto_carpeta' proyecto.pk actual.padre_id %}{% else %}{% url 'admin:alojamiento_proyecto_explorar' proyecto.pk %}{% endif %}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Eliminar carpeta</button>
+  {% endif %}{% else %}
+  <a class="boton" href="{% url 'admin:alojamiento_proyecto_change' proyecto.pk %}" data-completa><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>Editar proyecto</a>
+  {% endif %}
+</div>
+{% if puede_cambiar %}
+<form method="post" class="nueva-carpeta" id="nueva-carpeta" hidden>{% csrf_token %}
+  <input type="hidden" name="accion" value="carpeta">
+  <input type="text" name="nombre" maxlength="80" placeholder="Nombre de la carpeta nueva" required aria-label="Nombre de la carpeta nueva">
+  <input type="submit" value="Crear" class="default">
+  <button type="button" class="boton" id="cancelar-carpeta">Cancelar</button>
+</form>
+{% endif %}
+
+<form method="get" class="buscador" role="search">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+  <input type="search" name="q" value="{{ buscar }}" placeholder="Buscar en todo el proyecto…" aria-label="Buscar archivos y carpetas">
+  {% if tipo %}<input type="hidden" name="tipo" value="{{ tipo }}">{% endif %}
+  <input type="hidden" name="orden" value="{{ orden.valor }}">
+  <button type="submit">Buscar</button>
+</form>
+<div class="pestanas filtros">
+  {% for f in filtros %}<a href="{{ f.url }}"{% if f.activo %} class="activo" aria-current="true"{% endif %}>{{ f.texto }}</a>{% endfor %}
+  {% if buscar %}<a href="?{% if tipo %}tipo={{ tipo }}&amp;{% endif %}orden={{ orden.valor }}" class="quitar">Quitar búsqueda «{{ buscar }}» ×</a>{% endif %}
+</div>
+
+{% if subcarpetas or archivos %}
+{% if puede_cambiar %}
+<div class="seleccion" id="seleccion" hidden>
+  <strong id="n-seleccion">0 seleccionados</strong>
+  <button type="button" class="boton peligro" id="eliminar-seleccion">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Eliminar seleccionados</button>
+  <button type="button" class="boton" id="limpiar-seleccion">Quitar selección</button>
+</div>
+{% endif %}
+<table class="carga-tabla explorador">
+  <thead><tr>
+    {% if puede_cambiar %}<th class="col-marcar"><input type="checkbox" id="marcar-todos" aria-label="Marcar todos"></th>{% endif %}
+    {% for c in orden.columnas %}<th aria-sort="{{ c.aria }}"><a class="ordenar{% if c.activa %} activa{% endif %}" href="{{ c.url }}" title="Ordenar por {{ c.texto|lower }}">{{ c.texto }}<span aria-hidden="true">{{ c.flecha|default:"↕" }}</span></a></th>{% endfor %}
+    <th><span class="oculto">Acciones</span></th></tr></thead>
+  <tbody>
+  {% for c in subcarpetas %}
+    <tr>{% if puede_cambiar %}<td class="col-marcar"><input type="checkbox" class="marcar" data-tipo="carpeta" value="{{ c.pk }}" aria-label="Marcar {{ c.nombre }}"></td>{% endif %}
+      <td><a class="carpeta" href="{% url 'admin:alojamiento_proyecto_carpeta' proyecto.pk c.pk %}"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg><span>{{ c.nombre }}<small>{% if buscar and c.padre %}En {{ c.padre.ruta }} · {% endif %}{{ c.total }} archivo{{ c.total|pluralize }}</small></span></a></td>
+      <td><strong>{{ c.peso_total|filesizeformat }}</strong></td><td>{{ c.creada|date:"j M Y" }}</td>
+      <td class="enlaces">{% if puede_cambiar %}<button type="button" data-renombrar data-tipo="carpeta" data-id="{{ c.pk }}" data-nombre="{{ c.nombre }}">Renombrar</button>
+        <button type="button" class="borrar" data-eliminar data-tipo="carpeta" data-id="{{ c.pk }}" data-nombre="{{ c.nombre }}">Eliminar</button>{% endif %}</td></tr>
+  {% endfor %}
+  {% for a in archivos %}
+    <tr>{% if puede_cambiar %}<td class="col-marcar"><input type="checkbox" class="marcar" data-tipo="archivo" value="{{ a.pk }}" aria-label="Marcar {{ a.nombre }}"></td>{% endif %}
+      <td><a class="archivo" href="{{ a.url }}" target="_blank" rel="noopener">
+        {% if a.tipo == 'imagen' %}<img src="{{ a.url }}" alt="" loading="lazy">{% else %}<span class="ext">{{ a.nombre|slice:"-4:"|cut:"." }}</span>{% endif %}<span>{{ a.nombre }}{% if buscar %}<small>En {% if a.carpeta %}{{ a.carpeta.ruta }}{% else %}{{ proyecto.nombre }}{% endif %}</small>{% endif %}</span></a></td>
+      <td><strong>{{ a.peso|filesizeformat }}</strong>{% if a.peso_original > a.peso %}<small>antes {{ a.peso_original|filesizeformat }}</small>{% endif %}</td>
+      <td>{{ a.creado|date:"j M Y" }}</td>
+      <td class="enlaces"><button type="button" class="copiar" data-url="{{ a.url }}">Copiar enlace</button>
+        {% if puede_cambiar %}<button type="button" data-renombrar data-tipo="archivo" data-id="{{ a.pk }}" data-nombre="{{ a.nombre }}">Renombrar</button>
+        <button type="button" class="borrar" data-eliminar data-tipo="archivo" data-id="{{ a.pk }}" data-nombre="{{ a.nombre }}">Eliminar</button>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% elif buscar or tipo %}
+<p class="vacio">No se encontró nada{% if buscar %} con «{{ buscar }}»{% endif %}.</p>
+{% else %}
+<p class="vacio">Esta carpeta está vacía.{% if puede_cambiar %} Sube archivos con el botón de arriba o arrástralos aquí.{% endif %}</p>
+{% endif %}
+</div>
+
+{# Esto queda fijo aunque se cambie la tabla: así una subida sigue mostrándose mientras navegas #}
+{% if puede_cambiar %}
+<section class="subidas" id="subidas" hidden aria-live="polite">
+  <header><strong id="avance">Subiendo…</strong><span id="avance-total">0 %</span>
+    <button type="button" class="cerrar-subidas" id="cerrar-subidas" aria-label="Cerrar" hidden>×</button></header>
+  <div class="barra-progreso total"><span id="barra-total"></span></div>
+  <ul id="lista-subidas"></ul>
+</section>
+<div class="soltar" id="soltar" hidden><p>Suelta los archivos para subirlos a <strong id="soltar-destino"></strong></p></div>
+
+<dialog class="ventana" id="ventana-renombrar" aria-labelledby="titulo-renombrar">
+  <form method="dialog" id="form-renombrar">
+    <h2 id="titulo-renombrar">Renombrar</h2>
+    <label for="nuevo-nombre">Nombre nuevo</label>
+    <input type="text" id="nuevo-nombre" maxlength="150" required autocomplete="off">
+    <p class="error-ventana" id="error-renombrar" role="alert"></p>
+    <div class="botones-ventana">
+      <button type="button" class="boton" value="cancelar">Cancelar</button>
+      <button type="submit" class="boton principal">Guardar</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="ventana" id="ventana-eliminar" aria-labelledby="titulo-eliminar">
+  <form method="dialog">
+    <h2 id="titulo-eliminar">¿Eliminar?</h2>
+    <p id="texto-eliminar"></p>
+    <p class="ayuda">Se borra también de Cloudflare R2 y no se puede deshacer.</p>
+    <p class="error-ventana" id="error-eliminar" role="alert"></p>
+    <div class="botones-ventana">
+      <button type="button" class="boton" value="cancelar">Cancelar</button>
+      <button type="submit" class="boton peligro-lleno">Sí, eliminar</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+<script src="{% static 'alojamiento.js' %}"></script>
+{% endblock %}

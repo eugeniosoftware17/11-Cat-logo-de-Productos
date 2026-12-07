@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% load static catalogo %}
+{% load static catalogo alojamiento %}
 {% block title %}{% if has_permission %}{% fotos_por_revisar as n %}{% if n %}({{ n }}) {% endif %}{% endif %}{% if cl %}{{ cl.opts.verbose_name_plural|capfirst }}{% else %}{% if subtitle %}{{ subtitle }} - {% endif %}{{ title }}{% endif %} | Catálogo de Productos{% endblock %}
 {% block dark-mode-vars %}
 <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
@@ -17,13 +17,8 @@
   {% if has_permission %}
   <nav class="menu" aria-label="Menú">
     {% with m=opts.model_name %}
-    <a href="{% url 'admin:catalogo_producto_changelist' %}"{% if m == 'producto' and not es_carga %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>Productos</a>
-    <a href="{% url 'admin:catalogo_producto_carga' %}"{% if es_carga %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg>Subir fotos</a>
-    {% fotos_por_revisar as n %}<a href="{% url 'admin:catalogo_sugerencia_changelist' %}"{% if m == 'sugerencia' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 21h4"/></svg>Por revisar{% if n %}<b class="aviso" title="Fotos nuevas de los negocios">{{ n }}</b>{% endif %}</a>
-    <a href="{% url 'admin:catalogo_categoria_changelist' %}"{% if m == 'categoria' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg>Categorías</a>
-    <a href="{% url 'admin:catalogo_abreviatura_changelist' %}"{% if m == 'abreviatura' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>Abreviaturas</a>
-    <a href="{% url 'admin:catalogo_claveapi_changelist' %}"{% if m == 'claveapi' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></svg>Claves de API</a>
-    <a href="{% url 'admin:auth_user_changelist' %}"{% if m == 'user' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Usuarios</a>
+    {% if opts.app_label == 'alojamiento' %}{% include 'admin/menu.html' with seccion='alojamiento' %}
+    {% else %}{% include 'admin/menu.html' with seccion='catalogo' %}{% endif %}
     {% endwith %}
   </nav>
   <div class="lateral-pie">
@@ -37,4 +32,17 @@
 </header>
 {% endblock %}
 {% block nav-breadcrumbs %}{% endblock %}
+{% block footer %}{{ block.super }}
+<script>
+// Cada aviso se cierra solo; los errores duran más para alcanzar a leerlos
+for (const [i, aviso] of document.querySelectorAll('ul.messagelist li').entries()) {
+  const cerrar = () => { aviso.classList.add('saliendo'); setTimeout(() => aviso.remove(), 300); };
+  const boton = document.createElement('button');
+  boton.type = 'button'; boton.className = 'cerrar-aviso'; boton.setAttribute('aria-label', 'Cerrar aviso'); boton.textContent = '×';
+  boton.onclick = cerrar;
+  aviso.append(boton);
+  setTimeout(cerrar, (aviso.classList.contains('error') ? 9000 : 5000) + i * 600);
+}
+</script>
+{% endblock %}
 {% block content_title %}<h1>{% if cl %}{{ cl.opts.verbose_name_plural|capfirst }}{% else %}{{ title }}{% endif %}</h1>{% endblock %}

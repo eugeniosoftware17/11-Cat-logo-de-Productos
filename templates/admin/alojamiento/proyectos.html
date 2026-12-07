@@ -1,0 +1,28 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<ul class="object-tools"><li><a class="addlink" href="{% url 'admin:alojamiento_proyecto_add' %}">Nuevo proyecto</a></li></ul>
+<p class="peso">Usas <strong>{{ usado|filesizeformat }}</strong> de los 10 GB gratis de Cloudflare R2 ({{ porcentaje }} %):
+  alojamiento {{ alojamiento|filesizeformat }}, fotos del catálogo {{ catalogo|filesizeformat }}.
+  <progress max="100" value="{{ porcentaje }}"></progress></p>
+<form method="get" class="buscador" role="search">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+  <input type="search" name="q" value="{{ buscar }}" placeholder="Buscar proyecto…" aria-label="Buscar proyecto">
+  <input type="hidden" name="orden" value="{{ orden.valor }}">
+  <button type="submit">Buscar</button>
+</form>
+{% if proyectos %}
+<table class="carga-tabla explorador">
+  <thead><tr>{% for c in orden.columnas %}<th aria-sort="{{ c.aria }}"><a class="ordenar{% if c.activa %} activa{% endif %}" href="{{ c.url }}" title="Ordenar por {{ c.texto|lower }}">{{ c.texto }}<span aria-hidden="true">{{ c.flecha|default:"↕" }}</span></a></th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for p in proyectos %}
+    <tr><td><a class="carpeta" href="{% url 'admin:alojamiento_proyecto_explorar' p.pk %}"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg>{{ p.nombre }}</a></td>
+      <td>{{ p.carpetas_total }}</td><td>{{ p.total }}</td><td><strong>{{ p.peso_total|filesizeformat }}</strong></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% elif buscar %}
+<p class="vacio">No hay proyectos con «{{ buscar }}». <a href="?">Ver todos</a></p>
+{% else %}
+<p class="vacio">Todavía no hay proyectos. <a href="{% url 'admin:alojamiento_proyecto_add' %}">Crea el primero</a> para empezar a subir archivos.</p>
+{% endif %}
+{% endblock %}

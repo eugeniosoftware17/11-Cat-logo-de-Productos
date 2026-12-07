@@ -1,0 +1,38 @@
+{% load catalogo alojamiento %}
+<div class="secciones" role="group" aria-label="Sección">
+  <button type="button" data-seccion="catalogo" aria-expanded="{% if seccion == 'catalogo' %}true{% else %}false{% endif %}" aria-controls="menu-catalogo">
+    <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>Catálogo</button>
+  <button type="button" data-seccion="alojamiento" aria-expanded="{% if seccion == 'alojamiento' %}true{% else %}false{% endif %}" aria-controls="menu-alojamiento">
+    <svg viewBox="0 0 24 24"><path d="M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3M4 7v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>Alojamiento</button>
+</div>
+
+<div class="submenu" id="menu-catalogo"{% if seccion != 'catalogo' %} hidden{% endif %}>
+  <a href="{% url 'admin:catalogo_producto_changelist' %}"{% if m == 'producto' and not es_carga %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>Productos</a>
+  <a href="{% url 'admin:catalogo_producto_carga' %}"{% if es_carga %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/></svg>Subir fotos</a>
+  {% fotos_por_revisar as n %}<a href="{% url 'admin:catalogo_sugerencia_changelist' %}"{% if m == 'sugerencia' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 21h4"/></svg>Por revisar{% if n %}<b class="aviso" title="Fotos nuevas de los negocios">{{ n }}</b>{% endif %}</a>
+  <a href="{% url 'admin:catalogo_categoria_changelist' %}"{% if m == 'categoria' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg>Categorías</a>
+  <a href="{% url 'admin:catalogo_claveapi_changelist' %}"{% if m == 'claveapi' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></svg>Claves de API</a>
+  <a href="{% url 'admin:catalogo_abreviatura_changelist' %}"{% if m == 'abreviatura' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg>Abreviaturas</a>
+</div>
+
+<div class="submenu" id="menu-alojamiento"{% if seccion != 'alojamiento' %} hidden{% endif %}>
+  <a href="{% url 'admin:alojamiento_proyecto_changelist' %}"{% if m == 'proyecto' and not proyecto and not original and not add %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 10h16"/></svg>Todos los proyectos</a>
+  <a href="{% url 'admin:alojamiento_clavealojamiento_changelist' %}"{% if m == 'clavealojamiento' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></svg>Claves de API</a>
+  {% proyectos_menu as lista %}{% for p in lista %}
+  <a href="{% url 'admin:alojamiento_proyecto_explorar' p.pk %}"{% if proyecto.pk == p.pk %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg>{{ p.nombre }}</a>
+  {% endfor %}
+  <a href="{% url 'admin:alojamiento_proyecto_add' %}" class="agregar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nuevo proyecto</a>
+</div>
+
+<div class="menu-general">
+  <a href="{% url 'admin:auth_user_changelist' %}"{% if m == 'user' %} class="activo" aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>Usuarios</a>
+</div>
+<script>
+for (const b of document.querySelectorAll('.secciones button')) b.onclick = () => {
+  for (const o of document.querySelectorAll('.secciones button')) {
+    const abierta = o === b;
+    o.setAttribute('aria-expanded', abierta);
+    document.getElementById(o.getAttribute('aria-controls')).hidden = !abierta;
+  }
+};
+</script>

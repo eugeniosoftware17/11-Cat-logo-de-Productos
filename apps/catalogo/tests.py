@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from botocore.exceptions import ClientError
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -325,6 +326,20 @@ class ApiTests(ConFotos):
         self.client.force_login(User.objects.create_superuser('admin'))
         r = self.client.get(reverse('admin:catalogo_producto_changelist'), {'q': 'z'})
         self.assertEqual([p.nombre for p in r.context['cl'].result_list], ['ZUMO', 'AGUA ZETA'])
+
+    def test_si_cloudflare_falla_se_avisa_y_no_se_guarda(self):
+        producto = Producto.objects.get(nombre='CORONA PEQUEÑA')
+        self.client.force_login(User.objects.create_superuser('admin'))
+        url = reverse('admin:catalogo_producto_change', args=[producto.pk])
+        error = ClientError({'Error': {'Code': 'InvalidAccessKeyId'}}, 'PutObject')
+        with patch.object(Producto._meta.get_field('foto').storage, 'save', side_effect=error), self.assertLogs('apps.catalogo.admin'):
+            r = self.client.post(url, {'nombre': 'OTRO', 'categoria': producto.categoria_id, 'foto': imagen()}, follow=True)
+        self.assertContains(r, 'Cloudflare no recibió la foto (InvalidAccessKeyId)')
+        with patch.object(Producto._meta.get_field('foto').storage, 'save', side_effect=error), self.assertLogs('apps.catalogo.carga'):
+            r = self.client.post(reverse('admin:catalogo_producto_carga'), {'categoria': producto.categoria_id, 'fotos': imagen()})
+        self.assertContains(r, 'InvalidAccessKeyId')
+        producto.refresh_from_db()
+        self.assertEqual(producto.nombre, 'CORONA PEQUEÑA')
 
     def test_sugerencias_que_no_se_guardan(self):
         self.assertEqual(self.sugerir(nombre='Corona pequena').status_code, 200)  # ya está en el catálogo
