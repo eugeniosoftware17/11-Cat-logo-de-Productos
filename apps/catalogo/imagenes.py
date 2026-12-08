@@ -29,8 +29,11 @@ class FotoProcesada(ContentFile):
     content_type = 'image/webp'  # sin esto R2 la entrega como descarga, no como imagen
 
 
-def procesar_imagen(archivo, ancho_maximo=ANCHO_MAXIMO, peso_maximo=PESO_MAXIMO):
+def procesar_imagen(archivo, ancho_maximo=ANCHO_MAXIMO, peso_maximo=PESO_MAXIMO, calidad=CALIDAD, sin_perdida=False):
     """Recibe una imagen y devuelve una FotoProcesada en WebP, derecha y de 800 px de ancho como máximo.
+
+    ancho_maximo=None la deja de su tamaño. sin_perdida=True guarda los píxeles exactos (WebP sin pérdida):
+    pesa más, pero los textos y bordes de una captura de pantalla quedan nítidos.
 
     Lanza ValidationError si no es una imagen o si es demasiado grande.
     """
@@ -44,12 +47,16 @@ def procesar_imagen(archivo, ancho_maximo=ANCHO_MAXIMO, peso_maximo=PESO_MAXIMO)
             imagen = ImageOps.exif_transpose(original)
             perfil = imagen.info.get('icc_profile') if imagen.mode in ('RGB', 'RGBA') else None
             imagen = imagen.convert('RGBA' if imagen.has_transparency_data else 'RGB')
-        if imagen.width > ancho_maximo:
+        if ancho_maximo and imagen.width > ancho_maximo:
             alto = max(1, round(imagen.height * ancho_maximo / imagen.width))
             imagen = imagen.resize((ancho_maximo, alto), Image.Resampling.LANCZOS)
         salida = io.BytesIO()
         # exif vacío: no se publica la ubicación ni los datos del teléfono
-        imagen.save(salida, 'WEBP', quality=CALIDAD, method=6, exif=b'', icc_profile=perfil or b'')
+        if sin_perdida:
+            # En modo sin pérdida, quality es el esfuerzo de compresión (no baja la calidad); method 4 para no tardar
+            imagen.save(salida, 'WEBP', lossless=True, quality=80, method=4, exif=b'', icc_profile=perfil or b'')
+        else:
+            imagen.save(salida, 'WEBP', quality=calidad, method=6, exif=b'', icc_profile=perfil or b'')
     except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
         raise ValidationError('El archivo no es una imagen válida. Usa JPG, PNG o WebP.') from error
     return FotoProcesada(salida.getvalue(), name='foto.webp')

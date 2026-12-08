@@ -7,7 +7,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.alojamiento.archivos import guardar, obtener_carpeta
+from apps.alojamiento.archivos import NIVELES_CALIDAD, guardar, obtener_carpeta
 from apps.alojamiento.models import Archivo
 
 from .seguridad import AutenticacionAlojamiento, TieneClaveAlojamiento
@@ -55,7 +55,7 @@ class Proyectos(ConClaveAlojamiento):
 
 
 class Archivos(ConClaveAlojamiento):
-    """GET ?proyecto=slug&carpeta=Fotos/2026: lista. POST multipart (proyecto, carpeta, archivo): sube."""
+    """GET ?proyecto=slug&carpeta=Fotos/2026: lista. POST multipart (proyecto, carpeta, archivo; calidad opcional): sube."""
     parser_classes = [MultiPartParser]
 
     def get(self, request):
@@ -76,11 +76,14 @@ class Archivos(ConClaveAlojamiento):
         subido = request.FILES.get('archivo')
         if not subido:
             return Response({'detail': 'Falta el archivo (campo "archivo").'}, status=400)
+        calidad = request.data.get('calidad') or 'normal'
+        if calidad not in NIVELES_CALIDAD:
+            return Response({'detail': f'Calidad no válida. Usa: {", ".join(NIVELES_CALIDAD)}.'}, status=400)
         try:
             carpeta = obtener_carpeta(proyecto, request.data.get('carpeta', ''), crear=True)
         except ValidationError as error:
             return Response({'detail': ' '.join(error.messages)}, status=400)
-        resultado = guardar(proyecto, carpeta, subido, clave=request.auth)
+        resultado = guardar(proyecto, carpeta, subido, clave=request.auth, calidad=calidad)
         if not resultado['ok']:
             return Response({'detail': resultado['mensaje']}, status=400)
         archivo = Archivo.objects.select_related('carpeta').get(pk=resultado['id'])

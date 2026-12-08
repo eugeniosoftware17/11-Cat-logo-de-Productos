@@ -62,6 +62,8 @@ En el panel: **Alojamiento** → crea un proyecto → crea carpetas y sube archi
 de cada carpeta (con sus subcarpetas) y de cada proyecto, y cuánto queda de los 10 GB gratis de R2.
 
 - **Imágenes** (JPG, PNG, WebP, GIF, BMP, TIFF, hasta 20 MB): se pasan a WebP y se reducen a 1920 px de ancho.
+  Por la API se puede pedir otra calidad con el campo `calidad`: `normal` (la de siempre), `alta` (hasta 2560 px,
+  calidad 92) u `original` (mismo tamaño, WebP sin pérdida: pesa más, ideal para capturas con texto).
 - **Documentos** (PDF, Word, Excel, PowerPoint, ODT, ODS, TXT, CSV, hasta 20 MB): se revisa que sean de verdad lo que dicen y se guardan tal cual.
 - Videos todavía no.
 - Si subes un archivo con el mismo nombre en la misma carpeta, se reemplaza.
@@ -79,7 +81,7 @@ Cada clave solo ve los proyectos que tenga marcados. Se manda igual, en el heade
 | `GET /api/alojamiento/proyectos/` | Proyectos con su peso y el de cada carpeta |
 | `GET /api/alojamiento/archivos/?proyecto=bar-cloud` | Todos los archivos del proyecto (50 por página) |
 | `GET /api/alojamiento/archivos/?proyecto=bar-cloud&carpeta=Fotos/Local` | Solo los que están en esa carpeta |
-| `POST /api/alojamiento/archivos/` | Sube un archivo (multipart: `proyecto`, `carpeta`, `archivo`). Las carpetas que falten se crean solas |
+| `POST /api/alojamiento/archivos/` | Sube un archivo (multipart: `proyecto`, `carpeta`, `archivo` y opcional `calidad`: normal, alta u original). Las carpetas que falten se crean solas |
 | `GET /api/alojamiento/archivos/<id>/` | Un archivo |
 | `DELETE /api/alojamiento/archivos/<id>/` | Lo borra, también de R2 |
 

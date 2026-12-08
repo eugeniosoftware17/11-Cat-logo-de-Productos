@@ -1,3 +1,5 @@
+from io import BytesIO
+
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
@@ -37,6 +39,19 @@ class GuardarTests(ConProyecto):
         self.assertTrue(archivo.archivo.name.startswith('alojamiento/bar-cloud/'))
         with archivo.archivo.open() as f, Image.open(f) as foto:
             self.assertEqual((foto.format, foto.width), ('WEBP', 1920))
+
+    def test_calidad_alta_y_original(self):
+        """alta: hasta 2560 px; original: mismo tamaño y WebP sin pérdida."""
+        guardar(self.proyecto, self.fotos_c, imagen(3000, 2000, nombre='Alta.png'), calidad='alta')
+        guardar(self.proyecto, self.fotos_c, imagen(3000, 2000, nombre='Original.png'), calidad='original')
+        alta, original = Archivo.objects.get(nombre='Alta.webp'), Archivo.objects.get(nombre='Original.webp')
+        with alta.archivo.open() as f, Image.open(f) as foto:
+            self.assertEqual(foto.width, 2560)
+        with original.archivo.open() as f:
+            datos = f.read()
+        self.assertEqual(datos[12:16], b'VP8L')  # VP8L = WebP sin pérdida
+        with Image.open(BytesIO(datos)) as foto:
+            self.assertEqual(foto.width, 3000)
 
     def test_documento_va_tal_cual(self):
         self.assertTrue(guardar(self.proyecto, None, pdf())['ok'])
@@ -156,6 +171,11 @@ class ApiTests(ConProyecto):
         ajeno = Archivo.objects.get()
         self.assertEqual(self.client.get(f'/api/alojamiento/archivos/{ajeno.pk}/', headers=self.h).status_code, 404)
         self.assertEqual(self.client.delete(f'/api/alojamiento/archivos/{ajeno.pk}/', headers=self.h).status_code, 404)
+
+    def test_subir_con_calidad(self):
+        r = self.subir(proyecto='bar-cloud', archivo=imagen(3000, 2000, nombre='a.png'), calidad='original')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self.subir(proyecto='bar-cloud', archivo=pdf(), calidad='maxima').status_code, 400)
 
     def test_archivo_malo(self):
         r = self.subir(proyecto='bar-cloud', archivo=SimpleUploadedFile('a.exe', b'MZ'))

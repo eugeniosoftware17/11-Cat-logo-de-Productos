@@ -14,6 +14,12 @@ log = logging.getLogger(__name__)
 
 MB = 1024 * 1024
 ANCHO_IMAGEN = 1920  # más grande que en el catálogo: aquí pueden ser fotos de trabajo
+# Niveles de calidad que puede pedir quien sube (campo "calidad" de la API): (ancho máximo, calidad WebP, sin pérdida)
+NIVELES_CALIDAD = {
+    'normal': (ANCHO_IMAGEN, 80, False),  # liviana: fotos comunes
+    'alta': (2560, 92, False),           # casi sin diferencia a la vista: capturas y fotos de producto
+    'original': (None, 100, True),       # mismo tamaño y píxeles exactos (WebP sin pérdida); pesa más
+}
 PESO_IMAGEN = 20 * MB
 PESO_DOCUMENTO = 20 * MB
 
@@ -44,15 +50,18 @@ def extension(nombre):
     return PurePath(nombre).suffix.lower().lstrip('.')
 
 
-def preparar(subido):
+def preparar(subido, calidad='normal'):
     """Devuelve (nombre, archivo listo, tipo). Las imágenes pasan a WebP; los documentos se revisan y van tal cual.
+
+    calidad: 'normal', 'alta' u 'original' (ver NIVELES_CALIDAD); solo cambia algo en las imágenes.
 
     Lanza ValidationError si el archivo no se acepta.
     """
     nombre = limpiar_nombre(PurePath(subido.name or '').name)[:140] or 'archivo'
     ext = extension(nombre)
     if ext in IMAGENES:
-        foto = procesar_imagen(subido, ancho_maximo=ANCHO_IMAGEN, peso_maximo=PESO_IMAGEN)
+        ancho, nivel, sin_perdida = NIVELES_CALIDAD[calidad]
+        foto = procesar_imagen(subido, ancho_maximo=ancho, peso_maximo=PESO_IMAGEN, calidad=nivel, sin_perdida=sin_perdida)
         return f'{PurePath(nombre).stem}.webp', foto, Archivo.IMAGEN
     if ext not in DOCUMENTOS:
         raise ValidationError('Ese tipo de archivo no se acepta. Sube imágenes (JPG, PNG, WebP) o documentos (PDF, Word, Excel, PowerPoint, TXT, CSV).')
@@ -87,14 +96,14 @@ def obtener_carpeta(proyecto, ruta, crear=False):
     return carpeta
 
 
-def guardar(proyecto, carpeta, subido, clave=None):
+def guardar(proyecto, carpeta, subido, clave=None, calidad='normal'):
     """Guarda el archivo. Si ya hay uno con el mismo nombre en esa carpeta, lo reemplaza.
 
     Devuelve un resumen para mostrarlo en el panel o en la API.
     """
     resumen = {'archivo': subido.name, 'ok': False, 'id': None}
     try:
-        nombre, listo, tipo = preparar(subido)
+        nombre, listo, tipo = preparar(subido, calidad)
     except ValidationError as error:
         return resumen | {'mensaje': ' '.join(error.messages)}
     existente = Archivo.objects.filter(proyecto=proyecto, carpeta=carpeta, nombre__iexact=nombre).first()
