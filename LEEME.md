@@ -29,6 +29,9 @@ completa o solo algunas de sus subcategorías. En la API, `grupo` es la categor�
 
 **Menú del clic derecho** (`static/menu.js`, el mismo de Proyect Cloud): sale en productos, categorías, fotos por revisar y alojamiento. Con Mayús + clic derecho sale el del navegador.
 
+**Subir fotos** (`static/fotos.js`): el navegador reduce la foto antes de mandarla (acepta también AVIF), van de tres en tres y cada una
+muestra su porcentaje. Lo usan *Subir fotos*, el menú del clic derecho y el formulario del producto.
+
 ## Cloudflare R2
 1. Crea el bucket y actívale el acceso público (dominio propio, o r2.dev para probar).
 2. Crea un token de API de R2 con permiso de **lectura y escritura de objetos**, solo para ese bucket.

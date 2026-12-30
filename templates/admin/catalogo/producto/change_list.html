@@ -45,7 +45,7 @@
   <button type="button" data-copia="foto">{% icono 'enlace' %}<span>Copiar enlace de la foto</span></button>
   <button type="button" data-abre="dPropiedades">{% icono 'propiedades' %}<span>Propiedades</span></button>
 </div>
-{% if perms.catalogo.change_producto %}<input type="file" id="menu-foto" accept="image/jpeg,image/png,image/webp" hidden>
+{% if perms.catalogo.change_producto %}<input type="file" id="menu-foto" accept="image/jpeg,image/png,image/webp,image/avif" hidden>
 <dialog class="ventana" id="dNombre" aria-labelledby="titulo-nombre"><form method="post">
   <h2 id="titulo-nombre">Cambiar nombre</h2>
   <label for="menu-nombre">Nombre del producto</label>
@@ -57,4 +57,4 @@
   <h2 id="titulo-propiedades"></h2><dl class="propiedades" id="lista-propiedades"></dl>
   <div class="botones-ventana"><button type="button" class="boton" value="cancelar">Cerrar</button></div>
 </form></dialog>
-<script src="{% static 'menu.js' %}?v=1"></script><script src="{% static 'productos.js' %}?v=1"></script>{% endblock %}
+<script src="{% static 'menu.js' %}?v=1"></script><script src="{% static 'fotos.js' %}?v=1"></script><script src="{% static 'productos.js' %}?v=2"></script>{% endblock %}

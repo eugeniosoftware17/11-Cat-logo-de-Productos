@@ -13,12 +13,16 @@
     if (hace === 'desactivar') cambiar(datos, { activo: '' });
   });
 
-  $('menu-foto')?.addEventListener('change', (e) => {
+  $('menu-foto')?.addEventListener('change', async (e) => {
     const [foto] = e.target.files;
     e.target.value = '';
     if (!foto) return;
-    avisar(`Subiendo la foto de ${actual.nombre}…`);
-    cambiar(actual, { foto });
+    const cuadro = fotos.cuadro([foto]), [fila] = cuadro.filas, datos = new FormData();
+    datos.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+    cuadro.titulo(`Foto de ${actual.nombre}`);
+    const { json } = await fotos.subir(foto, fila, actual.cambiar, datos, 'foto');
+    fila.terminar(json.ok, json.ok ? 'Guardada' : json.mensaje);
+    if (json.ok) location.reload(); else cuadro.terminar();
   });
 
   const nombre = $('dNombre');

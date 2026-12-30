@@ -65,6 +65,18 @@ class ProcesarImagenTests(SimpleTestCase):
         with self.assertRaisesMessage(ValidationError, '10 MB'):
             procesar_imagen(ContentFile(b'0' * (10 * 1024 * 1024 + 1)))
 
+    def test_avif_aunque_se_llame_jpg(self):
+        self.assertEqual(self.abrir(imagen(formato='AVIF', nombre='BAJADA.jpg')).size, (800, 600))
+
+    def test_heic_dice_que_hacer(self):
+        with self.assertRaisesMessage(ValidationError, 'HEIC'):
+            procesar_imagen(ContentFile(b'\x00\x00\x00\x18ftypheic' + b'\x00' * 50))
+
+    def test_jpg_grande_acostado(self):
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        self.assertEqual(self.abrir(imagen(4000, 3000, formato='JPEG', exif=exif)).size, (800, 1067))
+
     def test_nombre_desde_archivo(self):
         self.assertEqual(nombre_desde_archivo('corona-PN.png', {'PN': 'PEQUEÑA'}), 'CORONA PEQUEÑA')
         self.assertEqual(nombre_desde_archivo('iphone_15 pro.v2.jpg'), 'IPHONE 15 PRO.V2')
@@ -257,6 +269,46 @@ class PanelTests(ConFotos):
         r = self.client.post(self.url_carga, {'categoria': self.cervezas.pk, 'fotos': imagen(nombre='BRUGAL.png')},
                              headers={'accept': 'application/json'})
         self.assertTrue(r.json()['resultados'][0]['ok'])
+
+    def test_dos_fotos_del_mismo_producto_a_la_vez(self):
+        from .carga import cargar_foto
+        Producto.objects.create(nombre='BRUGAL', categoria=self.cervezas)
+        buscar = Producto.objects.filter
+        for revisa in (True, False):  # la otra terminó antes de revisar el nombre, o justo después
+            primera = [True]
+
+            def aun_no_existe(*args, **filtro):
+                if primera:
+                    primera.clear()
+                    return Producto.objects.none()
+                return buscar(*args, **filtro)
+            limpiar = Producto.full_clean if revisa else lambda producto: None
+            with patch.object(Producto.objects, 'filter', side_effect=aun_no_existe), patch.object(Producto, 'full_clean', limpiar):
+                r = cargar_foto(self.cervezas, imagen(nombre='BRUGAL.png'))
+            self.assertEqual((r['ok'], r['mensaje']), (True, 'Ya existía: foto actualizada'))
+        self.assertTrue(Producto.objects.get(nombre='BRUGAL').foto)
+
+    def test_carga_sin_categoria_dice_por_que(self):
+        r = self.client.post(self.url_carga, {'categoria': '', 'fotos': imagen()}, headers={'accept': 'application/json'})
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(r.json()['mensaje'])
+
+    def test_formulario_con_porcentaje(self):
+        url, mandar = reverse('admin:catalogo_producto_add'), {'x-subida': '1'}
+        datos = {'nombre': 'Malta', 'categoria': self.cervezas.pk, 'activo': 'on'}
+        r = self.client.post(url, datos | {'foto': imagen()}, headers=mandar)
+        self.assertEqual(r.json(), {'ok': True, 'url': reverse('admin:catalogo_producto_changelist')})
+        r = self.client.post(url, datos | {'foto': imagen()}, headers=mandar)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('Ya existe', r.json()['mensaje'])
+        self.assertEqual(Producto.objects.filter(nombre='MALTA').count(), 1)
+        r = self.client.post(url, datos | {'categoria': '', 'foto': imagen()}, headers=mandar)
+        self.assertIn('Categoría: ', r.json()['mensaje'])
+        error = ClientError({'Error': {'Code': 'AccessDenied'}}, 'PutObject')
+        with patch.object(Producto._meta.get_field('foto').storage, 'save', side_effect=error), self.assertLogs('apps.catalogo.admin'):
+            r = self.client.post(url, datos | {'nombre': 'Otra', 'foto': imagen()}, headers=mandar)
+        self.assertEqual(r.status_code, 502)
+        self.assertIn('AccessDenied', r.json()['mensaje'])
 
     def test_carga_exige_entrar(self):
         self.client.logout()

@@ -164,7 +164,7 @@ input[type=file].oculto{width:1px;padding:0}
 /* ---------- subir fotos ---------- */
 .carga{max-width:760px;margin:20px 0}.carga .hoja{gap:18px}.carga .elegir{max-width:480px}.carga .ayuda{margin-top:-10px}
 .carga input[type=file]{max-width:none;padding:44px 24px;border:2px dashed var(--borde);border-radius:var(--r-g);background:var(--campo);cursor:pointer}.carga input[type=file]:hover{border-color:var(--azul)}
-.carga .submit-row{padding:0}#content input[type=submit]{text-transform:none}#avance{font-weight:700}.carga-tabla[hidden]{display:none}.carga-error{color:var(--coral)}#tabla{max-width:960px}
+.carga .submit-row{padding:0}#content input[type=submit]{text-transform:none}#avance{font-weight:700}#avance .subidas{font-weight:400}.carga-error{color:var(--coral)}#tabla{max-width:960px}
 
 /* ---------- entrar (siempre en blanco) ---------- */
 .afuera{margin:0;color-scheme:light}.afuera .logo{color:var(--tinta)}.afuera .simbolo{width:46px}.afuera .logo-txt b{font-size:25px}.afuera .btn.ancho{width:100%;min-height:46px}
@@ -186,6 +186,7 @@ input[type=file].oculto{width:1px;padding:0}
 .subidas ul{display:grid;gap:12px;max-height:320px;margin:14px 0 0;padding:0;overflow:auto;list-style:none}.subidas li{margin:0;padding:0;list-style:none}.subidas li small{display:block;margin-top:4px;font-size:14px}
 .subida-nombre{display:flex;justify-content:space-between;gap:12px;font-size:15px}.subida-nombre span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .barra-progreso{height:6px;margin-top:6px;border-radius:9px;background:var(--gris);overflow:hidden}.barra-progreso span{display:block;width:0;height:100%;border-radius:inherit;background:var(--boton);transition:width .2s}.subidas li.listo .barra-progreso span{background:var(--ok)}.subidas li.fallo .barra-progreso span{background:var(--coral-f)}.subidas li.fallo small{color:var(--coral)}
+.subidas .barra-progreso[hidden],.subidas header [hidden]{display:none}.subidas header{min-height:34px}.subidas header span{white-space:nowrap}.subidas header [hidden]+.cerrar-subidas{margin-left:auto}.subidas header strong{overflow-wrap:anywhere}.subidas ul{scrollbar-width:thin}.subidas.flota{position:fixed;right:20px;bottom:20px;z-index:120;width:min(380px,calc(100vw - 40px));margin:0;box-shadow:0 14px 40px -10px #1c233366}
 .cerrar-subidas{width:34px;height:34px;border-radius:var(--r);font-size:20px}.cerrar-subidas:hover{background:var(--campo)}
 .soltar{position:fixed;inset:12px;z-index:999;display:grid;place-items:center;border:3px dashed var(--azul);border-radius:var(--r-g);background:color-mix(in srgb,var(--papel) 88%,transparent);pointer-events:none}.soltar p{font:600 20px var(--titulo)}
 

@@ -106,7 +106,7 @@ class FormularioCarga(forms.Form):
     categoria = forms.ModelChoiceField(Categoria.objects.all(), label='Categoría', widget=SelectorCategoria)
     # Cada foto se revisa por separado en cargar_foto, para que una mala no detenga a las demás
     fotos = forms.Field(label='Fotos', required=False, widget=SelectorVarios(
-        attrs={'multiple': True, 'accept': 'image/jpeg,image/png,image/webp'}))
+        attrs={'multiple': True, 'accept': 'image/jpeg,image/png,image/webp,image/avif'}))
 
 
 class FiltroGrupo(admin.SimpleListFilter):
@@ -129,10 +129,22 @@ class FiltroGrupo(admin.SimpleListFilter):
 class AvisaSiFallaR2:
     """Si Cloudflare no recibe la foto, lo dice en el panel en vez de mostrar un error 500. No se guarda nada."""
     def changeform_view(self, request, *args, **kwargs):
+        con_porcentaje = request.method == 'POST' and 'X-Subida' in request.headers  # lo manda static/fotos.js
         try:
-            return super().changeform_view(request, *args, **kwargs)
+            respuesta = super().changeform_view(request, *args, **kwargs)
+            if not con_porcentaje:
+                return respuesta
+            if respuesta.status_code == 302:
+                return JsonResponse({'ok': True, 'url': respuesta.url})
+            contexto = getattr(respuesta, 'context_data', None) or {}
+            formulario = contexto['adminform'].form if 'adminform' in contexto else None
+            textos = [f'{formulario.fields[campo].label}: {texto}' if campo in formulario.fields else texto
+                      for campo, lista in formulario.errors.items() for texto in lista] if formulario else []
+            return JsonResponse({'ok': False, 'mensaje': ' '.join(textos) or 'No se pudo guardar.'}, status=400)
         except ERRORES_R2 as error:
             log.exception('Cloudflare R2 no recibió la foto')
+            if con_porcentaje:
+                return JsonResponse({'ok': False, 'mensaje': explicar_error_r2(error)}, status=502)
             self.message_user(request, explicar_error_r2(error), messages.ERROR)
             return redirect(request.get_full_path())
 
@@ -229,7 +241,7 @@ class ProductoAdmin(CategoriasFaciles, AvisaSiFallaR2, admin.ModelAdmin):
     def miniatura(self, producto):
         if not producto.foto:
             return 'Sin foto'
-        return format_html('<img src="{}" alt="" class="miniatura" loading="lazy">', producto.foto_url)
+        return format_html('<img src="{}" alt="" class="miniatura" loading="lazy" decoding="async">', producto.foto_url)
 
     def get_urls(self):
         return [path('carga-masiva/', self.admin_site.admin_view(self.carga_masiva),
@@ -284,7 +296,8 @@ class ProductoAdmin(CategoriasFaciles, AvisaSiFallaR2, admin.ModelAdmin):
             resultados = [cargar_foto(categoria, foto) for foto in fotos]
         # La página manda las fotos de una en una, para que el servidor no corte por tiempo
         if request.headers.get('Accept') == 'application/json':
-            return JsonResponse({'resultados': resultados}, status=200 if resultados else 400)
+            mensaje = ' '.join(t for e in formulario.errors.values() for t in e)
+            return JsonResponse({'resultados': resultados, 'mensaje': mensaje}, status=200 if resultados else 400)
         return TemplateResponse(request, 'admin/catalogo/producto/carga_masiva.html', {
             **self.admin_site.each_context(request), 'opts': self.opts, 'title': 'Subir fotos', 'es_carga': True,
             'form': formulario, 'resultados': resultados})

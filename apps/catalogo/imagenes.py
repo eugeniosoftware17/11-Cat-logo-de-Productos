@@ -5,14 +5,16 @@ from boto3.exceptions import Boto3Error
 from botocore.exceptions import BotoCoreError, ClientError
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, features
 
 ANCHO_MAXIMO = 800
 CALIDAD = 80
 PESO_MAXIMO = 10 * 1024 * 1024
 # Una imagen puede pesar poco y ocupar muchísima memoria al abrirse
 PIXELES_MAXIMOS = 50_000_000
-FORMATOS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF')
+# AVIF: así vienen muchas fotos bajadas de internet, a veces con nombre .jpg
+FORMATOS = ('JPEG', 'PNG', 'WEBP', 'GIF', 'BMP', 'TIFF') + (('AVIF',) if features.check('avif') else ())
+TIPOS_HEIC = (b'heic', b'heix', b'hevc', b'heim', b'heis', b'mif1', b'msf1')
 
 ERRORES_R2 = (Boto3Error, BotoCoreError, ClientError)
 
@@ -44,6 +46,8 @@ def procesar_imagen(archivo, ancho_maximo=ANCHO_MAXIMO, peso_maximo=PESO_MAXIMO,
         with Image.open(archivo, formats=FORMATOS) as original:
             if original.width * original.height > PIXELES_MAXIMOS:
                 raise ValidationError('La foto tiene demasiados píxeles. Redúcela y vuelve a subirla.')
+            if ancho_maximo:
+                original.draft(None, (ancho_maximo, ancho_maximo))  # un JPG grande se abre ya reducido: mucho más rápido
             imagen = ImageOps.exif_transpose(original)
             perfil = imagen.info.get('icc_profile') if imagen.mode in ('RGB', 'RGBA') else None
             imagen = imagen.convert('RGBA' if imagen.has_transparency_data else 'RGB')
@@ -56,7 +60,11 @@ def procesar_imagen(archivo, ancho_maximo=ANCHO_MAXIMO, peso_maximo=PESO_MAXIMO,
             # En modo sin pérdida, quality es el esfuerzo de compresión (no baja la calidad); method 4 para no tardar
             imagen.save(salida, 'WEBP', lossless=True, quality=80, method=4, exif=b'', icc_profile=perfil or b'')
         else:
-            imagen.save(salida, 'WEBP', quality=calidad, method=6, exif=b'', icc_profile=perfil or b'')
+            imagen.save(salida, 'WEBP', quality=calidad, method=4, exif=b'', icc_profile=perfil or b'')
     except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as error:
-        raise ValidationError('El archivo no es una imagen válida. Usa JPG, PNG o WebP.') from error
+        archivo.seek(4)
+        inicio = archivo.read(8)
+        if inicio[:4] == b'ftyp' and inicio[4:] in TIPOS_HEIC:
+            raise ValidationError('Es una foto HEIC de iPhone y no se puede abrir. Guárdala como JPG y vuelve a subirla.') from error
+        raise ValidationError('El archivo no es una imagen válida. Usa JPG, PNG, WebP o AVIF.') from error
     return FotoProcesada(salida.getvalue(), name='foto.webp')

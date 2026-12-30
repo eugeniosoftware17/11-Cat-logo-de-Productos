@@ -13,8 +13,9 @@ Si el producto ya existe en esa categoría, solo se le cambia la foto.</p>
   <div class="submit-row"><input type="submit" value="Subir fotos" class="default"></div>
   </div>
 </form>
-<p id="avance" role="status"></p>
-<table class="carga-tabla" id="tabla" {% if not resultados %}hidden{% endif %}>
+<div id="avance"></div>
+{# Solo sin JavaScript: con él, el resultado sale en el cuadro de las barras #}
+{% if resultados %}<table class="carga-tabla" id="tabla">
   <thead><tr><th>Archivo</th><th>Producto</th><th>Resultado</th></tr></thead>
   <tbody>
   {% for r in resultados %}
@@ -23,7 +24,7 @@ Si el producto ya existe en esa categoría, solo se le cambia la foto.</p>
     <td {% if not r.ok %}class="carga-error"{% endif %}>{{ r.mensaje }}</td></tr>
   {% endfor %}
   </tbody>
-</table>
+</table>{% endif %}
 {{ form.media }}
-<script src="{% static 'carga.js' %}?v=2" data-productos="{% url 'admin:catalogo_producto_changelist' %}"></script>
+<script src="{% static 'fotos.js' %}?v=1"></script><script src="{% static 'carga.js' %}?v=3" data-productos="{% url 'admin:catalogo_producto_changelist' %}"></script>
 {% endblock %}

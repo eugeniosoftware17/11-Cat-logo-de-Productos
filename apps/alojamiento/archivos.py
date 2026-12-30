@@ -23,7 +23,7 @@ NIVELES_CALIDAD = {
 PESO_IMAGEN = 20 * MB
 PESO_DOCUMENTO = 20 * MB
 
-IMAGENES = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff'}
+IMAGENES = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'avif'}
 ZIP, OFFICE_VIEJO = b'PK\x03\x04', b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
 # extensión: (tipo que se le dice a R2, cómo empieza el archivo; None = texto)
 DOCUMENTOS = {

@@ -208,7 +208,7 @@
   });
 
   // ---------- subir con porcentaje ----------
-  const imagenes = /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i;
+  const imagenes = /\.(jpe?g|png|webp|gif|bmp|tiff?|avif)$/i;
   let subiendo = false;
 
   document.addEventListener('keydown', (e) => {
