@@ -1,3 +1,12 @@
 {% extends "admin/change_list.html" %}
+{% load static catalogo %}
 {% block content_subtitle %}<div class="peso">Fotos que subieron los negocios y no están en el catálogo. Abre una para agregarla o descartarla.</div>{% endblock %}
 {% block result_list %}{% if cl.result_count %}{{ block.super }}{% else %}<p class="vacio">No hay fotos por revisar.</p>{% endif %}{% endblock %}
+{% block footer %}{{ block.super }}
+<div class="menu-c" id="menuSugerencia" role="group" aria-label="Opciones de la foto" tabindex="-1" hidden>
+  <a data-enlace="abrir">{% icono 'abrir' %}<span>Abrir para revisar</span></a>
+  <a data-enlace="abrir" target="_blank" rel="noopener">{% icono 'pestana' %}<span>Abrir en nueva pestaña</span></a>
+  <a data-enlace="foto" target="_blank" rel="noopener">{% icono 'foto' %}<span>Ver la foto</span></a>
+  {% if perms.catalogo.delete_sugerencia %}<hr><button type="button" data-borra>{% icono 'papelera' %}<span>Descartar</span></button>{% endif %}
+</div>
+<script src="{% static 'menu.js' %}?v=1"></script>{% endblock %}

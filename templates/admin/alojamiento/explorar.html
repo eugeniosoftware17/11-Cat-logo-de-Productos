@@ -72,14 +72,14 @@
     <th><span class="oculto">Acciones</span></th></tr></thead>
   <tbody>
   {% for c in subcarpetas %}
-    <tr>{% if puede_cambiar %}<td class="col-marcar"><input type="checkbox" class="marcar" data-tipo="carpeta" value="{{ c.pk }}" aria-label="Marcar {{ c.nombre }}"></td>{% endif %}
+    <tr data-menu="menuArchivo" data-nombre="{{ c.nombre }}" data-abrir="{% url 'admin:alojamiento_proyecto_carpeta' proyecto.pk c.pk %}" data-carpeta="1">{% if puede_cambiar %}<td class="col-marcar"><input type="checkbox" class="marcar" data-tipo="carpeta" value="{{ c.pk }}" aria-label="Marcar {{ c.nombre }}"></td>{% endif %}
       <td><a class="carpeta" href="{% url 'admin:alojamiento_proyecto_carpeta' proyecto.pk c.pk %}"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg><span>{{ c.nombre }}<small>{% if buscar and c.padre %}En {{ c.padre.ruta }} · {% endif %}{{ c.total }} archivo{{ c.total|pluralize }}</small></span></a></td>
       <td><strong>{{ c.peso_total|filesizeformat }}</strong></td><td>{{ c.creada|date:"j M Y" }}</td>
       <td class="enlaces">{% if puede_cambiar %}<button type="button" data-renombrar data-tipo="carpeta" data-id="{{ c.pk }}" data-nombre="{{ c.nombre }}">Renombrar</button>
         <button type="button" class="borrar" data-eliminar data-tipo="carpeta" data-id="{{ c.pk }}" data-nombre="{{ c.nombre }}">Eliminar</button>{% endif %}</td></tr>
   {% endfor %}
   {% for a in archivos %}
-    <tr>{% if puede_cambiar %}<td class="col-marcar"><input type="checkbox" class="marcar" data-tipo="archivo" value="{{ a.pk }}" aria-label="Marcar {{ a.nombre }}"></td>{% endif %}
+    <tr data-menu="menuArchivo" data-nombre="{{ a.nombre }}" data-abrir="{{ a.url }}" data-archivo="{{ a.url }}">{% if puede_cambiar %}<td class="col-marcar"><input type="checkbox" class="marcar" data-tipo="archivo" value="{{ a.pk }}" aria-label="Marcar {{ a.nombre }}"></td>{% endif %}
       <td><a class="archivo" href="{{ a.url }}" target="_blank" rel="noopener">
         {% if a.tipo == 'imagen' %}<img src="{{ a.url }}" alt="" loading="lazy">{% else %}<span class="ext">{{ a.nombre|slice:"-4:"|cut:"." }}</span>{% endif %}<span>{{ a.nombre }}{% if buscar %}<small>En {% if a.carpeta %}{{ a.carpeta.ruta }}{% else %}{{ proyecto.nombre }}{% endif %}</small>{% endif %}</span></a></td>
       <td><strong>{{ a.peso|filesizeformat }}</strong>{% if a.peso_original > a.peso %}<small>antes {{ a.peso_original|filesizeformat }}</small>{% endif %}</td>
@@ -132,5 +132,15 @@
   </form>
 </dialog>
 {% endif %}
-<script src="{% static 'alojamiento.js' %}?v=2"></script>
+<div class="menu-c" id="menuArchivo" role="group" aria-label="Opciones" tabindex="-1" hidden>
+  <div class="menu-r">
+    <button type="button" data-pulsa="[data-renombrar]">{% icono 'nombre' %}<span>Cambiar nombre</span></button>
+    <button type="button" data-copia="archivo">{% icono 'enlace' %}<span>Copiar enlace</span></button>
+    <button type="button" data-pulsa="[data-eliminar]">{% icono 'papelera' %}<span>Eliminar</span></button>
+  </div>
+  <button type="button" data-pulsa="a.carpeta">{% icono 'abrir' %}<span>Abrir</span></button>
+  <a data-enlace="abrir" target="_blank" rel="noopener">{% icono 'pestana' %}<span>Abrir en nueva pestaña</span></a>
+  <button type="button" data-pulsa=".marcar">{% icono 'marcar' %}<span>Seleccionar</span></button>
+</div>
+<script src="{% static 'menu.js' %}?v=1"></script><script src="{% static 'alojamiento.js' %}?v=3"></script>
 {% endblock %}

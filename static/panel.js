@@ -60,7 +60,7 @@
     .observe($('content') || document.body, { childList: true, subtree: true });
 
   // Cada aviso se cierra solo; los errores duran más para alcanzar a leerlos
-  for (const [i, aviso] of document.querySelectorAll('ul.messagelist li').entries()) {
+  function cierraSolo(aviso, i = 0) {
     const cerrar = () => { aviso.classList.add('saliendo'); setTimeout(() => aviso.remove(), 300); };
     const x = document.createElement('button');
     x.type = 'button'; x.className = 'cerrar-aviso'; x.setAttribute('aria-label', 'Cerrar aviso'); x.textContent = '×';
@@ -68,6 +68,16 @@
     aviso.append(x);
     setTimeout(cerrar, (aviso.classList.contains('error') ? 9000 : 5000) + i * 600);
   }
+  document.querySelectorAll('ul.messagelist li').forEach(cierraSolo);
+
+  // Un aviso sin recargar la página
+  window.avisar = (texto, ok = true) => {
+    let lista = document.querySelector('ul.messagelist');
+    if (!lista) document.body.append(lista = Object.assign(document.createElement('ul'), { className: 'messagelist' }));
+    const li = Object.assign(document.createElement('li'), { className: ok ? 'success' : 'error', textContent: texto });
+    cierraSolo(li);
+    lista.append(li);
+  };
 })();
 
 // Al pasar el cursor por una foto, se muestra más grande al lado. Solo con ratón: en el celular no hay cursor.
@@ -99,10 +109,10 @@
     const foto = e.target.closest('.field-miniatura a')?.querySelector('img') || e.target.closest(FOTOS);
     if (foto === actual) return;
     quitar();
-    if (!foto) return;
+    if (!foto || document.querySelector('.menu-c:not([hidden])')) return; // con el menú abierto no estorba
     actual = foto;
     espera = setTimeout(() => { if (foto.isConnected) mostrar(foto); }, 150);
   });
   document.documentElement.addEventListener('mouseleave', quitar);
-  for (const evento of ['scroll', 'click', 'keydown']) addEventListener(evento, quitar, { capture: true, passive: true });
+  for (const evento of ['scroll', 'click', 'contextmenu', 'keydown']) addEventListener(evento, quitar, { capture: true, passive: true });
 })();

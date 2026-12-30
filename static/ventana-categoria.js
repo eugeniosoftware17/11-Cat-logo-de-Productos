@@ -39,4 +39,26 @@
     }
     boton.disabled = false;
   });
+
+  // ---------- el menú del clic derecho ----------
+  document.addEventListener('menu', async ({ detail: { hace, valor, datos } }) => {
+    const menu = $('menuCategoria').dataset;
+    if (hace === 'fotos') { location.href = menu.fotos + datos.sumar; return; }
+    if (hace === 'producto') { location.href = menu.productos + datos.sumar; return; }
+    if (hace === 'dentro') { document.querySelector(`.agregar[data-padre="${datos.id}"]`).click(); return; }
+    const campos = { id: datos.id, nombre: datos.nombre, padre: datos.padre, activa: datos.activa };
+    if (hace === 'mover') {
+      if (valor === datos.padre) return;
+      campos.padre = valor;
+    }
+    if (hace === 'activar') campos.activa = '1';
+    if (hace === 'desactivar') {
+      const suyas = 'conDentro' in datos ? ' y los de sus subcategorías' : '';
+      if (!await menuDerecho.preguntar(`¿Desactivar ${datos.nombre}?`, `Los sistemas dejan de ver sus productos${suyas}. La puedes activar otra vez cuando quieras.`, 'Sí, desactivar')) return;
+      campos.activa = '';
+    }
+    if (!campos.activa) delete campos.activa; // como una casilla sin marcar
+    const error = await menuDerecho.mandar(location.pathname, campos);
+    if (error) avisar(error, false);
+  });
 })();

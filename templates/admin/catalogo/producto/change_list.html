@@ -1,4 +1,5 @@
 {% extends "admin/change_list.html" %}
+{% load static catalogo %}
 {% block object-tools-items %}{% if has_add_permission %}
 <li><a href="{% url 'admin:catalogo_producto_carga' %}{{ elegida }}">Subir fotos</a></li>
 <li><a class="addlink" href="{% url 'admin:catalogo_producto_add' %}{{ elegida }}">Nuevo producto</a></li>
@@ -21,3 +22,39 @@
 <div class="peso">Las fotos ocupan <strong>{{ peso|filesizeformat }}</strong> de los 10 GB gratis de Cloudflare: <strong>{{ porcentaje }} %</strong>
 <progress max="100" value="{{ porcentaje }}" aria-label="Espacio usado"></progress></div>{% endblock %}
 {% block filters %}{% endblock %}
+{% block footer %}{{ block.super }}
+{# Menú del clic derecho: uno solo para la página, menu.js le pone los datos del producto que se tocó #}
+<div class="menu-c" id="menuProducto" role="group" aria-label="Opciones del producto" tabindex="-1" hidden>
+  {% if perms.catalogo.change_producto %}<div class="menu-r">
+    <button type="button" data-abre="dNombre">{% icono 'nombre' %}<span>Cambiar nombre</span></button>
+    <button type="button" data-hace="foto">{% icono 'foto' %}<span>Cambiar foto</span></button>
+    {% if perms.catalogo.delete_producto %}<button type="button" data-borra>{% icono 'papelera' %}<span>Eliminar</span></button>{% endif %}
+  </div>{% endif %}
+  <a data-enlace="abrir">{% icono 'abrir' %}<span>Abrir</span></a>
+  <a data-enlace="abrir" target="_blank" rel="noopener">{% icono 'pestana' %}<span>Abrir en nueva pestaña</span></a>
+  {% if perms.catalogo.change_producto %}<button type="button" data-pulsa=".action-select">{% icono 'marcar' %}<span>Seleccionar</span></button>
+  <hr>
+  <details><summary>{% icono 'mover' %}<span>Mover a</span></summary><div class="lugares">
+    {% for p, dentro in lugares %}<button type="button" class="principal" data-hace="mover" value="{{ p.pk }}">{{ p.nombre }}</button>
+    {% for c in dentro %}<button type="button" data-hace="mover" value="{{ c.pk }}">{{ c.nombre }}</button>{% endfor %}{% endfor %}
+  </div></details>
+  <button type="button" data-hace="desactivar" data-si="activo">{% icono 'encender' %}<span>Desactivar</span></button>
+  <button type="button" data-hace="activar" data-no="activo">{% icono 'encender' %}<span>Activar</span></button>{% endif %}
+  <hr>
+  <a data-enlace="foto" target="_blank" rel="noopener">{% icono 'foto' %}<span>Ver la foto</span></a>
+  <button type="button" data-copia="foto">{% icono 'enlace' %}<span>Copiar enlace de la foto</span></button>
+  <button type="button" data-abre="dPropiedades">{% icono 'propiedades' %}<span>Propiedades</span></button>
+</div>
+{% if perms.catalogo.change_producto %}<input type="file" id="menu-foto" accept="image/jpeg,image/png,image/webp" hidden>
+<dialog class="ventana" id="dNombre" aria-labelledby="titulo-nombre"><form method="post">
+  <h2 id="titulo-nombre">Cambiar nombre</h2>
+  <label for="menu-nombre">Nombre del producto</label>
+  <input type="text" id="menu-nombre" class="mayusculas" maxlength="120" required autocomplete="off">
+  <p class="error-ventana" id="error-nombre" role="alert"></p>
+  <div class="botones-ventana"><button type="button" class="boton" value="cancelar">Cancelar</button><button type="submit" class="boton principal">Guardar</button></div>
+</form></dialog>{% endif %}
+<dialog class="ventana" id="dPropiedades" aria-labelledby="titulo-propiedades"><form method="dialog">
+  <h2 id="titulo-propiedades"></h2><dl class="propiedades" id="lista-propiedades"></dl>
+  <div class="botones-ventana"><button type="button" class="boton" value="cancelar">Cerrar</button></div>
+</form></dialog>
+<script src="{% static 'menu.js' %}?v=1"></script><script src="{% static 'productos.js' %}?v=1"></script>{% endblock %}

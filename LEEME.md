@@ -27,6 +27,8 @@ completa o solo algunas de sus subcategorías. En la API, `grupo` es la categor�
 ## Diseño
 `static/estilos.css` es la base de los sistemas Cloud Tech y `static/catalogo.css` lo propio de este. Al cambiar un CSS o JS, sube su `?v=` en la plantilla.
 
+**Menú del clic derecho** (`static/menu.js`, el mismo de Proyect Cloud): sale en productos, categorías, fotos por revisar y alojamiento. Con Mayús + clic derecho sale el del navegador.
+
 ## Cloudflare R2
 1. Crea el bucket y actívale el acceso público (dominio propio, o r2.dev para probar).
 2. Crea un token de API de R2 con permiso de **lectura y escritura de objetos**, solo para ese bucket.

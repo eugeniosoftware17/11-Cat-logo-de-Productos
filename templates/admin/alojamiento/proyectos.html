@@ -1,5 +1,5 @@
 {% extends "admin/base_site.html" %}
-{% load catalogo %}
+{% load static catalogo %}
 {% block content %}
 <ul class="object-tools"><li><a class="addlink" href="{% url 'admin:alojamiento_proyecto_add' %}">Nuevo proyecto</a></li></ul>
 <p class="peso">Usas <strong>{{ usado|filesizeformat }}</strong> de los 10 GB gratis de Cloudflare R2 ({{ porcentaje }} %):
@@ -16,11 +16,18 @@
   <thead><tr>{% for c in orden.columnas %}<th aria-sort="{{ c.aria }}"><a class="ordenar{% if c.activa %} activa{% endif %}" href="{{ c.url }}" title="Ordenar por {{ c.texto|lower }}">{{ c.texto }}<span aria-hidden="true">{{ c.flecha|default:"↕" }}</span></a></th>{% endfor %}</tr></thead>
   <tbody>
   {% for p in proyectos %}
-    <tr><td><a class="carpeta" href="{% url 'admin:alojamiento_proyecto_explorar' p.pk %}"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg>{{ p.nombre }}</a></td>
+    <tr data-menu="menuProyecto" data-nombre="{{ p.nombre }}" data-abrir="{% url 'admin:alojamiento_proyecto_explorar' p.pk %}" data-editar="{% url 'admin:alojamiento_proyecto_change' p.pk %}"><td><a class="carpeta" href="{% url 'admin:alojamiento_proyecto_explorar' p.pk %}"><svg viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></svg>{{ p.nombre }}</a></td>
       <td>{{ p.carpetas_total }}</td><td>{{ p.total }}</td><td><strong>{{ p.peso_total|filesizeformat }}</strong></td></tr>
   {% endfor %}
   </tbody>
 </table>
+<div class="menu-c" id="menuProyecto" role="group" aria-label="Opciones del proyecto" tabindex="-1" hidden>
+  <a data-enlace="abrir">{% icono 'abrir' %}<span>Abrir</span></a>
+  <a data-enlace="abrir" target="_blank" rel="noopener">{% icono 'pestana' %}<span>Abrir en nueva pestaña</span></a>
+  <hr><button type="button" data-copia="abrir">{% icono 'enlace' %}<span>Copiar enlace</span></button>
+  <a data-enlace="editar">{% icono 'editar' %}<span>Editar proyecto</span></a>
+</div>
+<script src="{% static 'menu.js' %}?v=1"></script>
 {% elif buscar %}
 <p class="vacio">No hay proyectos con «{{ buscar }}». <a href="?">Ver todos</a></p>
 {% else %}

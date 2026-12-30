@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from botocore.exceptions import ClientError
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -394,3 +394,49 @@ class ApiTests(ConFotos):
         self.assertEqual(self.sugerir(foto=base64.b64encode(b'no').decode()).status_code, 400)
         self.assertEqual(self.client.post('/api/sugerencias/', {}, 'application/json').status_code, 401)
         self.assertFalse(Sugerencia.objects.exists())
+
+
+class MenuDelClicDerechoTests(TestCase):
+    """Cambiar el nombre, la categoría o el estado de un producto desde la lista (static/menu.js)."""
+    def setUp(self):
+        self.bebidas = Categoria.objects.create(nombre='BEBIDAS')
+        self.ron = Categoria.objects.create(nombre='RON', padre=self.bebidas)
+        self.producto = Producto.objects.create(nombre='BRUGAL', categoria=self.bebidas, marca='BRUGAL')
+        self.url = reverse('admin:catalogo_producto_cambiar', args=[self.producto.pk])
+        self.client.force_login(User.objects.create_superuser('admin'))
+
+    def test_cambia_solo_lo_que_llega(self):
+        for datos in ({'nombre': 'brugal añejo'}, {'categoria': self.ron.pk}, {'activo': ''}):
+            self.assertEqual(self.client.post(self.url, datos).json(), {'ok': True})
+        self.producto.refresh_from_db()
+        p = self.producto
+        self.assertEqual((p.nombre, p.nombre_busqueda, p.categoria, p.activo, p.marca), ('BRUGAL AÑEJO', 'brugal anejo', self.ron, False, 'BRUGAL'))
+        self.client.post(self.url, {'activo': '1'})
+        self.producto.refresh_from_db()
+        self.assertTrue(self.producto.activo)
+
+    def test_dice_por_que_no_se_pudo(self):
+        Producto.objects.create(nombre='BRUGAL', categoria=self.ron)
+        r = self.client.post(self.url, {'categoria': self.ron.pk})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('Ya existe un producto con ese nombre', r.json()['mensaje'])
+        for datos in ({'nombre': ' '}, {'nombre': 'X' * 121}, {}, {'foto': SimpleUploadedFile('x.png', b'no es una foto')}):
+            self.assertEqual(self.client.post(self.url, datos).status_code, 400, datos)
+        self.producto.refresh_from_db()
+        self.assertEqual((self.producto.nombre, self.producto.categoria), ('BRUGAL', self.bebidas))
+        self.assertEqual(self.client.post(self.url, {'categoria': 999}).status_code, 404)
+
+    def test_solo_quien_puede_cambiar(self):
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        mira = User.objects.create_user('mira', is_staff=True)
+        mira.user_permissions.add(Permission.objects.get(codename='view_producto'))
+        self.client.force_login(mira)
+        self.assertEqual(self.client.post(self.url, {'nombre': 'OTRO'}).status_code, 403)
+        lista = self.client.get(reverse('admin:catalogo_producto_changelist'))
+        self.assertNotContains(lista, 'Mover a')
+        self.assertNotContains(lista, 'data-borra>')
+        self.assertContains(lista, 'Propiedades')
+
+    def test_el_menu_escapa_los_nombres(self):
+        Producto.objects.filter(pk=self.producto.pk).update(nombre='"><img src=x onerror=alert(1)>')
+        self.assertNotContains(self.client.get(reverse('admin:catalogo_producto_changelist')), '<img src=x')

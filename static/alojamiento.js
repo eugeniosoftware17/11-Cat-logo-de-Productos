@@ -6,25 +6,7 @@
   const csrf = () => document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
   const tamano = (n) => n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`;
 
-  // ---------- avisos (los mismos de arriba a la derecha) ----------
-  function aviso(texto, ok = true) {
-    let lista = document.querySelector('ul.messagelist');
-    if (!lista) {
-      lista = document.createElement('ul');
-      lista.className = 'messagelist';
-      document.body.append(lista);
-    }
-    const li = document.createElement('li');
-    li.className = ok ? 'success' : 'error';
-    li.textContent = texto;
-    const cerrar = () => { li.classList.add('saliendo'); setTimeout(() => li.remove(), 300); };
-    const x = document.createElement('button');
-    x.type = 'button'; x.className = 'cerrar-aviso'; x.setAttribute('aria-label', 'Cerrar aviso'); x.textContent = '×';
-    x.onclick = cerrar;
-    li.append(x);
-    lista.append(li);
-    setTimeout(cerrar, ok ? 5000 : 9000);
-  }
+  const aviso = (texto, ok) => avisar(texto, ok); // está en panel.js
 
   // ---------- cambiar solo la zona ----------
   let pedido = 0;
