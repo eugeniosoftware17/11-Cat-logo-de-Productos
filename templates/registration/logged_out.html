@@ -1,0 +1,3 @@
+{% extends 'admin/afuera.html' %}
+{% block titulo %}Sesión cerrada{% endblock %}
+{% block contenido %}<h1>Cerraste la sesión</h1><a class="btn ancho" href="{% url 'admin:index' %}">Entrar de nuevo</a>{% endblock %}

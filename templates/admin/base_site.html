@@ -1,48 +1,68 @@
 {% extends "admin/base.html" %}
-{% load static catalogo alojamiento %}
-{% block title %}{% if has_permission %}{% fotos_por_revisar as n %}{% if n %}({{ n }}) {% endif %}{% endif %}{% if cl %}{{ cl.opts.verbose_name_plural|capfirst }}{% else %}{% if subtitle %}{{ subtitle }} - {% endif %}{{ title }}{% endif %} | Catálogo de Productos{% endblock %}
+{% load static catalogo %}
+{% block title %}{% if has_permission %}{% fotos_por_revisar as n %}{% if n %}({{ n }}) {% endif %}{% endif %}{% if cl %}{{ cl.opts.verbose_name_plural|capfirst }}{% else %}{% if subtitle %}{{ subtitle }} - {% endif %}{{ title }}{% endif %} · Catálogo de Productos{% endblock %}
 {% block dark-mode-vars %}
-<link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
-<script>document.documentElement.dataset.theme=(t=>t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')(localStorage.getItem('theme'))</script>
-{% endblock %}
-{# Va de último para que mande sobre los estilos de Django #}
-{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'catalogo.css' %}">{% endblock %}
-
-{% block header %}
-<header class="lateral">
-  <a class="logo" href="{% url 'admin:index' %}">
-    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3 5 12v24l19 9 19-9V12z"/><path class="linea" d="m5 12 19 9 19-9M24 21v24"/></svg>
-    <span>Catálogo<small>by Cloud Tech System</small></span>
-  </a>
-  {% if has_permission %}
-  <nav class="menu" aria-label="Menú">
-    {% with m=opts.model_name %}
-    {% if opts.app_label == 'alojamiento' %}{% include 'admin/menu.html' with seccion='alojamiento' %}
-    {% else %}{% include 'admin/menu.html' with seccion='catalogo' %}{% endif %}
-    {% endwith %}
-  </nav>
-  <div class="lateral-pie">
-    <strong>{% firstof user.get_short_name user.get_username %}</strong>
-    <button type="button" id="tema">Cambiar a modo <span class="solo-claro">oscuro</span><span class="solo-oscuro">claro</span></button>
-    <a href="{% url 'admin:password_change' %}">Cambiar contraseña</a>
-    <form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
-  </div>
-  <script>document.getElementById('tema').onclick=()=>{const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';localStorage.setItem('theme',h.dataset.theme)}</script>
-  {% endif %}
-</header>
-{% endblock %}
-{% block nav-breadcrumbs %}{% endblock %}
-{% block footer %}{{ block.super }}
+{% include 'admin/fuentes.html' %}
 <script>
-// Cada aviso se cierra solo; los errores duran más para alcanzar a leerlos
-for (const [i, aviso] of document.querySelectorAll('ul.messagelist li').entries()) {
-  const cerrar = () => { aviso.classList.add('saliendo'); setTimeout(() => aviso.remove(), 300); };
-  const boton = document.createElement('button');
-  boton.type = 'button'; boton.className = 'cerrar-aviso'; boton.setAttribute('aria-label', 'Cerrar aviso'); boton.textContent = '×';
-  boton.onclick = cerrar;
-  aviso.append(boton);
-  setTimeout(cerrar, (aviso.classList.contains('error') ? 9000 : 5000) + i * 600);
-}
+/* Antes de pintar: el tema y el menú quedan como la persona los dejó */
+(function (h) {
+  var negro, chico;
+  try { negro = localStorage.getItem('theme') === 'dark'; chico = localStorage.getItem('menu_chico') === '1'; } catch (e) {}
+  h.classList.toggle('negro', !!negro); h.classList.toggle('chico', !!chico); h.dataset.theme = negro ? 'dark' : 'light';
+})(document.documentElement);
 </script>
 {% endblock %}
+{# Van de últimos para que manden sobre los estilos de Django #}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'estilos.css' %}?v=1"><link rel="stylesheet" href="{% static 'catalogo.css' %}?v=2">{% endblock %}
+
+{% block header %}
+{% if has_permission %}
+<aside class="lateral" id="lateral">
+  <a class="logo" href="{% url 'admin:catalogo_producto_changelist' %}">{% include 'admin/logo.html' %}</a>
+  <nav class="menu" aria-label="Menú">{% include 'admin/menu.html' with m=opts.model_name %}</nav>
+  <details class="persona" id="btnUsuario"><summary><span class="avatar" aria-hidden="true">{{ user|iniciales }}</span><span class="crece">{% firstof user.get_full_name user.get_username %}</span>{% icono 'desplegar' %}</summary>
+    <div class="persona-menu">
+      <button type="button" id="btnTema">Tema negro</button>
+      <a href="{% url 'admin:password_change' %}">Cambiar mi contraseña</a>
+      <form id="logout-form" method="post" action="{% url 'admin:logout' %}">{% csrf_token %}<button type="submit">Cerrar sesión</button></form>
+    </div></details>
+</aside>
+<script>
+/* El menú no salta al cambiar de página: se queda donde estaba y la opción abierta siempre se ve */
+(function () {
+  var m = document.querySelector('.lateral .menu'), k = 'catalogo_menu';
+  try { m.scrollTop = +sessionStorage.getItem(k) || 0; } catch (e) {}
+  var a = m.querySelector('.submenu a.activo') || m.querySelector('a.activo');
+  if (a) {
+    var c = m.getBoundingClientRect(), v = a.getBoundingClientRect();
+    if (v.bottom > c.bottom) m.scrollTop += v.bottom - c.bottom; else if (v.top < c.top) m.scrollTop -= c.top - v.top;
+  }
+  function guardar() { try { sessionStorage.setItem(k, m.scrollTop); } catch (e) {} }
+  guardar(); m.addEventListener('scroll', guardar, { passive: true });
+})();
+</script>
+{% endif %}
+{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block messages %}
+{% if has_permission and not is_popup %}
+<header class="barra">
+  <button type="button" class="btn-menu" id="btnMenu" aria-label="Abrir menú" aria-expanded="false" aria-controls="lateral">{% icono 'menu' %}</button>
+  {# En una lista con buscador, busca en esa lista; en las demás pantallas, en los productos #}
+  {% if cl.search_fields %}
+  <form id="changelist-search" class="buscador" method="get" role="search">{% icono 'buscar' %}
+    <input type="search" name="q" value="{{ cl.query }}" id="searchbar" aria-label="Buscar" placeholder="{{ cl.search_help_text|default:'Buscar' }}" autocomplete="off">
+    {% for nombre, valor in cl.params.items %}{% if nombre != 'q' %}<input type="hidden" name="{{ nombre }}" value="{{ valor }}">{% endif %}{% endfor %}
+  </form>
+  <script src="{% static 'buscador.js' %}?v=2" defer></script>
+  {% else %}
+  <form class="buscador" action="{% url 'admin:catalogo_producto_changelist' %}" role="search">{% icono 'buscar' %}
+    <input type="search" name="q" aria-label="Buscar productos" placeholder="Buscar productos" autocomplete="off"></form>
+  {% endif %}
+  <time class="fecha-hoy" data-fecha></time>
+</header>
+{% endif %}
+{{ block.super }}
+{% endblock %}
+{% block footer %}{{ block.super }}<div class="fondo-menu" id="fondoMenu"></div><script src="{% static 'panel.js' %}?v=1"></script>{% endblock %}
 {% block content_title %}<h1>{% if cl %}{{ cl.opts.verbose_name_plural|capfirst }}{% else %}{{ title }}{% endif %}</h1>{% endblock %}

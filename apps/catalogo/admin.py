@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import models
 from django.db.models import Case, Count, Q, Sum, Value, When
 from django.http import JsonResponse
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import path
 from django.utils.html import format_html
@@ -14,6 +14,7 @@ from django.utils.http import urlencode
 
 from . import instrucciones
 from .carga import cargar_foto
+from .formularios import CasillasCategorias, CategoriaForm, SelectorCategoria
 from .imagenes import ERRORES_R2, explicar_error_r2
 from .models import Abreviatura, Categoria, ClaveAPI, Producto, Sugerencia
 from .textos import en_mayusculas, normalizar
@@ -27,17 +28,57 @@ admin.site.index_title = 'Panel'
 admin.site.enable_nav_sidebar = False  # el menú está en templates/admin/base_site.html
 
 
+class CategoriasFaciles:
+    """Los campos de categoría del panel: principal y subcategoría, sin el botón + que abre otra ventana."""
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.remote_field and db_field.remote_field.model is Categoria:
+            if db_field.name == 'categoria':
+                kwargs['widget'] = SelectorCategoria
+            elif db_field.name == 'categorias':
+                kwargs['widget'] = CasillasCategorias
+                kwargs['help_text'] = 'Marca una categoría completa, como BEBIDAS, o solo algunas de adentro, como RON y AGUA.'
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if isinstance(getattr(campo, 'widget', None), admin.widgets.RelatedFieldWidgetWrapper):
+            campo.widget = campo.widget.widget
+        return campo
+
+
 @admin.register(Categoria)
-class CategoriaAdmin(admin.ModelAdmin):
-    list_display = ['nombre', 'grupo', 'slug', 'activa']
-    list_editable = ['activa']
+class CategoriaAdmin(CategoriasFaciles, admin.ModelAdmin):
+    """La lista muestra cada categoría principal con sus subcategorías; se agregan, cambian y mueven en una ventanita."""
+    form = CategoriaForm
     fields = ['nombre', 'padre', 'activa', 'slug']
-    search_fields = ['nombre']
     readonly_fields = ['slug']
 
-    @admin.display(description='grupo')
-    def grupo(self, categoria):
-        return categoria.padre.nombre if categoria.padre else 'Es un grupo'
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        if request.method == 'POST':
+            return self.guardar(request)
+        categorias = list(Categoria.objects.annotate(total=Count('productos')))
+        principales = [c for c in categorias if not c.padre_id]
+        for p in principales:
+            p.subcategorias = [c for c in categorias if c.padre_id == p.pk]
+            p.total_completo = p.total + sum(c.total for c in p.subcategorias)
+        return TemplateResponse(request, 'admin/catalogo/categoria/lista.html', {
+            **self.admin_site.each_context(request), 'opts': self.opts, 'title': 'Categorías', 'principales': principales,
+            'puede_agregar': self.has_add_permission(request), 'puede_cambiar': self.has_change_permission(request),
+            'puede_borrar': self.has_delete_permission(request)})
+
+    def guardar(self, request):
+        """Lo que manda la ventanita: crear, o cambiar el nombre, el lugar o el estado."""
+        ident = request.POST.get('id', '')
+        categoria = get_object_or_404(Categoria, pk=int(ident) if ident.isdigit() else 0) if ident else None
+        if not (self.has_change_permission(request, categoria) if categoria else self.has_add_permission(request)):
+            raise PermissionDenied
+        formulario = CategoriaForm(request.POST, instance=categoria)
+        if not formulario.is_valid():
+            return JsonResponse({'ok': False, 'mensaje': ' '.join(sum(formulario.errors.values(), []))}, status=400)
+        obj = formulario.save()
+        cambios = self.construct_change_message(request, formulario, [], add=not categoria)
+        (self.log_change if categoria else self.log_addition)(request, obj, cambios)
+        self.message_user(request, f'Se guardó {obj}.')
+        return JsonResponse({'ok': True})
 
 
 class SelectorVarios(forms.ClearableFileInput):
@@ -51,14 +92,14 @@ class SelectorFoto(admin.widgets.AdminFileWidget):
 
 
 class FormularioCarga(forms.Form):
-    categoria = forms.ModelChoiceField(Categoria.objects.all(), label='Categoría')
+    categoria = forms.ModelChoiceField(Categoria.objects.all(), label='Categoría', widget=SelectorCategoria)
     # Cada foto se revisa por separado en cargar_foto, para que una mala no detenga a las demás
     fotos = forms.Field(label='Fotos', required=False, widget=SelectorVarios(
         attrs={'multiple': True, 'accept': 'image/jpeg,image/png,image/webp'}))
 
 
 class FiltroGrupo(admin.SimpleListFilter):
-    """Los productos de una categoría o, si es un grupo, los de todas las suyas."""
+    """Los productos de una categoría o, si es principal, también los de sus subcategorías. Con «-solo» al final, sin ellas."""
     title = 'categoría'
     parameter_name = 'grupo'
 
@@ -66,7 +107,10 @@ class FiltroGrupo(admin.SimpleListFilter):
         return [(c.pk, str(c)) for c in Categoria.objects.all()]
 
     def queryset(self, request, queryset):
-        if self.value() and self.value().isdigit():
+        valor, _, solo = (self.value() or '').partition('-')
+        if valor.isdigit() and solo:
+            return queryset.filter(categoria=valor)
+        if valor.isdigit():
             return queryset.filter(Q(categoria=self.value()) | Q(categoria__padre=self.value()))
         return queryset
 
@@ -83,7 +127,7 @@ class AvisaSiFallaR2:
 
 
 @admin.register(Producto)
-class ProductoAdmin(AvisaSiFallaR2, admin.ModelAdmin):
+class ProductoAdmin(CategoriasFaciles, AvisaSiFallaR2, admin.ModelAdmin):
     list_display = ['miniatura', 'nombre', 'detalle']
     list_display_links = ['miniatura', 'nombre']
     actions = ['activar', 'desactivar']
@@ -111,21 +155,29 @@ class ProductoAdmin(AvisaSiFallaR2, admin.ModelAdmin):
                     'activa': filtro == puestos if activa is None else activa}
 
         categorias = list(Categoria.objects.annotate(total=Count('productos')).order_by('nombre'))
-        pestanas, dentro = [pestana('Todos', {}, totales['todos'])], []
+        pestanas, dentro, elegida = [pestana('Todos', {}, totales['todos'])], [], ''
         for grupo in (c for c in categorias if not c.padre_id):
             hijas = [c for c in categorias if c.padre_id == grupo.pk]
             total = grupo.total + sum(c.total for c in hijas)
-            abierto = puestos.get('grupo') in {str(c.pk) for c in [grupo, *hijas]}
+            valor = puestos.get('grupo', '')
+            abierto = valor.partition('-')[0] in {str(c.pk) for c in [grupo, *hijas]}
             pestanas.append(pestana(grupo.nombre, {'grupo': str(grupo.pk)}, total, abierto))
             if abierto:
-                dentro = [pestana(c.nombre, {'grupo': str(c.pk)}, c.total) for c in hijas]
+                if hijas:
+                    dentro = [pestana('Todas', {'grupo': str(grupo.pk)}, total)]
+                    dentro += [pestana(c.nombre, {'grupo': str(c.pk)}, c.total) for c in hijas]
+                    if grupo.total:
+                        dentro.append(pestana('Sin subcategoría', {'grupo': f'{grupo.pk}-solo'}, grupo.total))
+                # Al agregar un producto o subir fotos desde aquí, la categoría ya sale puesta
+                es_principal = valor.partition('-')[0] == str(grupo.pk)
+                elegida = '?' + urlencode({'principal' if es_principal and hijas else 'categoria': valor.partition('-')[0]})
         if totales['sin_foto']:
             pestanas.append(pestana('Sin foto', {'foto__isempty': '1'}, totales['sin_foto']))
         if totales['apagados']:
             pestanas.append(pestana('Desactivados', {'activo__exact': '0'}, totales['apagados']))
         peso = totales['peso'] or 0
         porcentaje = peso * 100 / ESPACIO_GRATIS
-        return super().changelist_view(request, {'pestanas': pestanas, 'dentro': dentro, 'peso': peso,
+        return super().changelist_view(request, {'pestanas': pestanas, 'dentro': dentro, 'elegida': elegida, 'peso': peso,
             # Con poco espacio usado hacen falta más decimales para que no salga 0 %
             'porcentaje': f'{porcentaje:.3f}' if porcentaje < 1 else f'{porcentaje:.1f}'} | (extra_context or {}))
 
@@ -163,7 +215,7 @@ class ProductoAdmin(AvisaSiFallaR2, admin.ModelAdmin):
     def carga_masiva(self, request):
         if not (self.has_add_permission(request) and self.has_change_permission(request)):
             raise PermissionDenied
-        formulario = FormularioCarga(request.POST or None)
+        formulario = FormularioCarga(request.POST or None, initial={'categoria': request.GET.get('categoria')})
         resultados = []
         if request.method == 'POST' and formulario.is_valid():
             fotos = request.FILES.getlist('fotos')
@@ -185,10 +237,9 @@ class AbreviaturaAdmin(admin.ModelAdmin):
 
 
 @admin.register(ClaveAPI)
-class ClaveAPIAdmin(admin.ModelAdmin):
+class ClaveAPIAdmin(CategoriasFaciles, admin.ModelAdmin):
     list_display = ['sistema', 'clave_corta', 'activa', 'permitidas', 'creada']
     list_filter = ['activa']
-    formfield_overrides = {models.ManyToManyField: {'widget': forms.CheckboxSelectMultiple}}
     fields = ['sistema', 'categorias', 'activa']
     actions = ['generar_otra']
 
@@ -199,7 +250,7 @@ class ClaveAPIAdmin(admin.ModelAdmin):
     def clave_corta(self, clave):
         return clave.inicio + '…'
 
-    @admin.display(description='categorías permitidas')
+    @admin.display(description='qué puede ver')
     def permitidas(self, clave):
         return ', '.join(c.nombre for c in clave.categorias.all()) or 'Ninguna'
 
@@ -240,7 +291,7 @@ class SugerenciaForm(forms.ModelForm):
 
 
 @admin.register(Sugerencia)
-class SugerenciaAdmin(AvisaSiFallaR2, admin.ModelAdmin):
+class SugerenciaAdmin(CategoriasFaciles, AvisaSiFallaR2, admin.ModelAdmin):
     form = SugerenciaForm
     list_display = ['miniatura', 'nombre', 'detalle']
     list_display_links = ['miniatura', 'nombre']

@@ -1,0 +1,21 @@
+{% extends 'admin/afuera.html' %}
+{% block titulo %}Entrar{% endblock %}
+{% block contenido %}<h1>Entra al catálogo</h1>
+{% if user.is_authenticated %}<p class="nota-error" role="alert">Entraste como {{ username }}, pero esa cuenta no tiene permiso aquí. Entra con otra.</p>{% endif %}
+<form action="{{ app_path }}" method="post" id="login-form" novalidate>{% csrf_token %}
+{% for e in form.non_field_errors %}<p class="nota-error" role="alert">{{ e }}</p>{% endfor %}
+<div class="campo{% if form.username.errors %} mal{% endif %}"><label for="{{ form.username.id_for_label }}">Usuario</label>{{ form.username }}
+{% for e in form.username.errors %}<p class="campo-error">{{ e }}</p>{% endfor %}</div>
+<div class="campo{% if form.password.errors %} mal{% endif %}"><label for="{{ form.password.id_for_label }}">Contraseña</label>
+<div class="clave-c">{{ form.password }}<button type="button" class="redondo" id="verClave" aria-label="Mostrar contraseña" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.500-7 10-7 10 7 10 7-3.500 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+{% for e in form.password.errors %}<p class="campo-error">{{ e }}</p>{% endfor %}</div>
+<input type="hidden" name="next" value="{{ next }}"><button class="btn ancho">Entrar</button></form>{% endblock %}
+{% block scripts %}<script>
+(function () {
+  var b = document.getElementById('verClave'), c = document.getElementById('{{ form.password.id_for_label }}');
+  b.addEventListener('click', function () {
+    var ver = c.type === 'password'; c.type = ver ? 'text' : 'password';
+    b.setAttribute('aria-pressed', String(ver)); b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+  });
+})();
+</script>{% endblock %}

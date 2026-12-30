@@ -188,7 +188,54 @@ class PanelTests(ConFotos):
         r = self.client.get(reverse('admin:catalogo_producto_changelist'), {'grupo': bebidas.pk})
         self.assertContains(r, 'CORONA')
         self.assertNotContains(r, 'IPHONE')
-        self.assertEqual([p['texto'] for p in r.context_data['dentro']], ['CERVEZAS'])
+        self.assertEqual([p['texto'] for p in r.context_data['dentro']], ['Todas', 'CERVEZAS'])
+
+    def test_productos_sueltos_en_la_principal(self):
+        bebidas = Categoria.objects.create(nombre='bebidas')
+        Categoria.objects.filter(pk=self.cervezas.pk).update(padre=bebidas)
+        Producto.objects.create(nombre='corona', categoria=self.cervezas)
+        Producto.objects.create(nombre='hielo', categoria=bebidas)
+        r = self.client.get(reverse('admin:catalogo_producto_changelist'), {'grupo': f'{bebidas.pk}-solo'})
+        self.assertEqual([p.nombre for p in r.context['cl'].result_list], ['HIELO'])
+        self.assertEqual([(p['texto'], p['total']) for p in r.context['dentro']], [('Todas', 2), ('CERVEZAS', 1), ('Sin subcategoría', 1)])
+
+    def test_lista_de_categorias_crear_mover_y_errores(self):
+        url = reverse('admin:catalogo_categoria_changelist')
+        guardar = lambda **datos: self.client.post(url, {'activa': 'on'} | datos)
+        self.assertEqual(guardar(nombre='bebidas').json(), {'ok': True})
+        bebidas = Categoria.objects.get(nombre='BEBIDAS')
+        self.assertEqual(guardar(nombre='ron', padre=bebidas.pk).status_code, 200)
+        self.assertEqual(guardar(id=self.cervezas.pk, nombre='cervezas', padre=bebidas.pk).status_code, 200)
+        self.assertEqual([c.nombre for c in bebidas.hijas.all()], ['CERVEZAS', 'RON'])
+        self.cervezas.refresh_from_db()
+        self.assertEqual(self.cervezas.slug, 'cervezas')
+        r = guardar(nombre='Ron', padre=self.celulares.pk)
+        self.assertEqual((r.status_code, r.json()['ok']), (400, False))
+        self.assertIn('subcategorías', guardar(id=bebidas.pk, nombre='bebidas', padre=self.celulares.pk).json()['mensaje'])
+        self.assertEqual(guardar(id=99999, nombre='x').status_code, 404)
+        self.assertContains(self.client.get(url), 'Agregar subcategoría')
+
+    def test_categorias_sin_permiso(self):
+        self.client.force_login(User.objects.create_user('otro', is_staff=True))
+        url = reverse('admin:catalogo_categoria_changelist')
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {'nombre': 'x'}).status_code, 403)
+        self.assertFalse(Categoria.objects.filter(nombre='X').exists())
+
+    def test_casillas_agrupadas_en_la_clave(self):
+        Categoria.objects.filter(pk=self.cervezas.pk).update(padre=self.celulares)
+        clave = ClaveAPI(sistema='Bar')
+        clave.generar()
+        clave.save()
+        clave.categorias.set([self.cervezas])
+        r = self.client.get(reverse('admin:catalogo_claveapi_change', args=[clave.pk]))
+        self.assertContains(r, f'name="categorias" value="{self.cervezas.pk}" checked')
+        self.assertContains(r, f'name="categorias" value="{self.celulares.pk}">')
+
+    def test_login_y_salir(self):
+        self.client.logout()
+        self.assertContains(self.client.get(reverse('admin:login')), 'Entra al catálogo')
+        self.assertContains(self.client.post(reverse('admin:login'), {'username': 'x', 'password': 'y'}), 'nota-error')
 
     def test_un_grupo_no_va_dentro_de_otro(self):
         self.cervezas.padre = self.celulares

@@ -19,6 +19,14 @@ Las pruebas se corren con SQLite: `$env:DB_ENGINE='sqlite'; python manage.py tes
 
 Sin datos de R2, las fotos se guardan en `media/`.
 
+## Categorías
+Hay dos niveles: la **categoría principal** (BEBIDAS) y sus **subcategorías** (RON, AGUA, JUGO). Los productos van dentro de ellas.
+En **Categorías** se agregan, se cambian y se mueven de una principal a otra. En **Claves de API** cada sistema ve una categoría
+completa o solo algunas de sus subcategorías. En la API, `grupo` es la categoría principal.
+
+## Diseño
+`static/estilos.css` es la base de los sistemas Cloud Tech y `static/catalogo.css` lo propio de este. Al cambiar un CSS o JS, sube su `?v=` en la plantilla.
+
 ## Cloudflare R2
 1. Crea el bucket y actívale el acceso público (dominio propio, o r2.dev para probar).
 2. Crea un token de API de R2 con permiso de **lectura y escritura de objetos**, solo para ese bucket.
@@ -28,7 +36,7 @@ Sin datos de R2, las fotos se guardan en `media/`.
 Configura R2 antes de subir los productos de verdad: las fotos que estén en `media/` no se pasan solas.
 
 ## API
-Cada sistema manda su clave en el header `X-API-Key`. La clave se crea en el panel (Catálogo → Claves de API) y se ve una sola vez.
+Cada sistema manda su clave en el header `X-API-Key`. La clave se crea en el panel (**Claves de API**) y se ve una sola vez.
 Guárdala en el `.env` del otro sistema y haz la consulta desde su servidor, nunca desde el navegador.
 
 | Consulta | Devuelve |

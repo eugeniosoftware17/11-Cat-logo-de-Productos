@@ -1,0 +1,43 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block content %}
+{% if puede_agregar %}<ul class="object-tools"><li><a class="addlink" href="{% url 'admin:catalogo_categoria_add' %}" data-categoria data-padre="">Nueva categoría</a></li></ul>{% endif %}
+<p class="peso">Una categoría principal, como BEBIDAS, y dentro sus subcategorías: RON, AGUA, JUGO. Los productos van dentro de ellas.</p>
+{% if principales %}
+<div class="categorias">
+{% for p in principales %}
+<section class="tarj-categoria{% if not p.activa %} apagada{% endif %}">
+  <header><div class="quien"><h2>{{ p.nombre }}</h2>{% if not p.activa %}<span class="badge b-agotado">Desactivada</span>{% endif %}</div>
+    <a class="cuantos" href="{% url 'admin:catalogo_producto_changelist' %}?grupo={{ p.pk }}">{{ p.total_completo }} producto{{ p.total_completo|pluralize }}</a>
+    {% if puede_cambiar %}<a class="boton" href="{% url 'admin:catalogo_categoria_change' p.pk %}" aria-label="Editar {{ p.nombre }}" data-categoria data-id="{{ p.pk }}" data-nombre="{{ p.nombre }}" data-padre="" data-activa="{{ p.activa|yesno:'1,' }}"{% if p.subcategorias %} data-con-dentro{% endif %}{% if puede_borrar and not p.subcategorias and not p.total %} data-borrar="{% url 'admin:catalogo_categoria_delete' p.pk %}"{% endif %}>Editar</a>{% endif %}</header>
+  <ul>
+  {% for c in p.subcategorias %}<li><div class="quien"><span class="nombre">{{ c.nombre }}</span>{% if not c.activa %}<span class="badge b-agotado">Desactivada</span>{% endif %}</div>
+    <a class="cuantos" href="{% url 'admin:catalogo_producto_changelist' %}?grupo={{ c.pk }}">{{ c.total }} producto{{ c.total|pluralize }}</a>
+    {% if puede_cambiar %}<a class="boton" href="{% url 'admin:catalogo_categoria_change' c.pk %}" aria-label="Editar o mover {{ c.nombre }}" data-categoria data-id="{{ c.pk }}" data-nombre="{{ c.nombre }}" data-padre="{{ p.pk }}" data-activa="{{ c.activa|yesno:'1,' }}"{% if puede_borrar and not c.total %} data-borrar="{% url 'admin:catalogo_categoria_delete' c.pk %}"{% endif %}>Editar</a>{% endif %}</li>
+  {% empty %}<li class="nada">Sin subcategorías</li>{% endfor %}
+  {% if p.subcategorias and p.total %}<li><span class="nombre suelto">Sin subcategoría</span><a class="cuantos" href="{% url 'admin:catalogo_producto_changelist' %}?grupo={{ p.pk }}-solo">{{ p.total }} producto{{ p.total|pluralize }}</a></li>{% endif %}
+  </ul>
+  {% if puede_agregar %}<a class="agregar" href="{% url 'admin:catalogo_categoria_add' %}?padre={{ p.pk }}" data-categoria data-padre="{{ p.pk }}">+ Agregar subcategoría</a>{% endif %}
+</section>
+{% endfor %}
+</div>
+<dialog class="ventana" id="ventana-categoria" aria-labelledby="titulo-categoria">
+  <form method="post" id="form-categoria">{% csrf_token %}
+    <h2 id="titulo-categoria">Nueva categoría</h2>
+    <input type="hidden" name="id">
+    <label for="cat-nombre">Nombre</label>
+    <input type="text" id="cat-nombre" name="nombre" class="mayusculas" maxlength="60" required autocomplete="off">
+    <div class="en-ventana" id="cat-lugar"><label for="cat-padre">Va dentro de</label>
+      <select id="cat-padre" name="padre"><option value="">Nada: es una categoría principal</option>{% for p in principales %}<option value="{{ p.pk }}">{{ p.nombre }}</option>{% endfor %}</select></div>
+    <div class="en-ventana" id="cat-estado"><label class="check"><input type="checkbox" name="activa" id="cat-activa"><span>Activa</span></label>
+      <p class="ayuda">Si la apagas, los sistemas dejan de ver sus productos<span id="cat-tambien"> y los de sus subcategorías</span>.</p></div>
+    <p class="error-ventana" id="error-categoria" role="alert"></p>
+    <div class="botones-ventana"><a class="borrar" id="cat-borrar" href="#">Eliminar</a>
+      <button type="button" class="boton" value="cancelar">Cancelar</button><button type="submit" class="boton principal">Guardar</button></div>
+  </form>
+</dialog>
+<script src="{% static 'ventana-categoria.js' %}?v=1"></script>
+{% else %}
+<p class="vacio">Todavía no hay categorías. {% if puede_agregar %}<a href="{% url 'admin:catalogo_categoria_add' %}">Crea la primera</a>, por ejemplo BEBIDAS.{% endif %}</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,7 @@
+<div class="casillas" id="id_{{ name }}">
+{% for g in grupos %}<fieldset class="casillas-grupo">
+  <label class="check principal"><input type="checkbox" name="{{ name }}" value="{{ g.pk }}"{% if g.marcada %} checked{% endif %}><span>{{ g.nombre }}{% if g.subcategorias %}<small>completa</small>{% endif %}</span></label>
+  {% for c in g.subcategorias %}<label class="check"><input type="checkbox" name="{{ name }}" value="{{ c.pk }}"{% if c.marcada %} checked{% endif %}><span>{{ c.nombre }}</span></label>
+  {% endfor %}</fieldset>
+{% empty %}<p class="ayuda">Todavía no hay categorías.</p>{% endfor %}
+</div>

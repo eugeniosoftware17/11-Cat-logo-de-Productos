@@ -33,7 +33,7 @@ class CategoriaManager(models.Manager):
 
 
 class Categoria(models.Model):
-    """Una categoría (RONES) o un grupo que reúne varias (BEBIDAS). Hay un solo nivel de grupos."""
+    """Una categoría principal (BEBIDAS, sin padre) o una subcategoría (RON, dentro de BEBIDAS). Hay un solo nivel."""
     nombre = models.CharField('nombre', max_length=60, unique=True)
     slug = models.SlugField('slug', max_length=70, unique=True, blank=True, editable=False,
                             help_text='Es el nombre que usan los sistemas en la API. No cambia aunque cambies el nombre.')
@@ -55,9 +55,9 @@ class Categoria(models.Model):
     def clean(self):
         self.nombre = en_mayusculas(self.nombre)
         if self.padre and (self.padre == self or self.padre.padre_id):
-            raise ValidationError({'padre': 'Elige un grupo, no una categoría que ya está dentro de otro.'})
+            raise ValidationError({'padre': 'Elige una categoría principal, no una que ya está dentro de otra.'})
         if self.padre and self.pk and self.hijas.exists():
-            raise ValidationError({'padre': 'Esta es un grupo con categorías adentro, así que no puede ir dentro de otro.'})
+            raise ValidationError({'padre': 'Esta tiene subcategorías adentro, así que no puede ir dentro de otra.'})
 
     def save(self, *args, **kwargs):
         self.nombre = en_mayusculas(self.nombre)

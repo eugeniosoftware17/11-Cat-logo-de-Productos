@@ -3,13 +3,15 @@
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">{% endblock %}
 {% block content %}
 <p class="ayuda">El nombre de cada archivo será el nombre del producto: <strong>CORONA-PN.png</strong> se guarda como <strong>CORONA PEQUEÑA</strong>.
-Si el producto ya existe en la categoría, solo se le cambia la foto.</p>
+Si el producto ya existe en esa categoría, solo se le cambia la foto.</p>
 <form method="post" enctype="multipart/form-data" id="carga" class="carga">
   {% csrf_token %}
-  <div>{{ form.categoria.errors }}{{ form.categoria.label_tag }}{{ form.categoria }}
-    <a href="{% url 'admin:catalogo_categoria_add' %}">Crear una categoría</a></div>
-  <div>{{ form.fotos.errors }}{{ form.fotos.label_tag }}{{ form.fotos }}</div>
+  <div class="hoja">
+  <div class="campo elegir">{{ form.categoria.errors }}<label for="{{ form.categoria.id_for_label }}">Categoría</label>{{ form.categoria }}</div>
+  <p class="ayuda">¿No está la que buscas? <a href="{% url 'admin:catalogo_categoria_changelist' %}">Agrégala en Categorías</a></p>
+  <div class="campo">{{ form.fotos.errors }}<label for="{{ form.fotos.id_for_label }}">Fotos</label>{{ form.fotos }}</div>
   <div class="submit-row"><input type="submit" value="Subir fotos" class="default"></div>
+  </div>
 </form>
 <p id="avance" role="status"></p>
 <table class="carga-tabla" id="tabla" {% if not resultados %}hidden{% endif %}>
@@ -22,5 +24,6 @@ Si el producto ya existe en la categoría, solo se le cambia la foto.</p>
   {% endfor %}
   </tbody>
 </table>
-<script src="{% static 'carga.js' %}" data-productos="{% url 'admin:catalogo_producto_changelist' %}"></script>
+{{ form.media }}
+<script src="{% static 'carga.js' %}?v=2" data-productos="{% url 'admin:catalogo_producto_changelist' %}"></script>
 {% endblock %}

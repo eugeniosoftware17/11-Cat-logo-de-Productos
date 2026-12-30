@@ -244,10 +244,10 @@ class CarpetaPanelTests(ConProyecto):
 
     def test_menu_muestra_la_seccion_correcta(self):
         respuesta = self.client.get(reverse('admin:alojamiento_proyecto_explorar', args=[self.proyecto.pk]))
-        self.assertContains(respuesta, 'data-seccion="alojamiento" aria-expanded="true"')
+        self.assertContains(respuesta, 'id="menu-alojamiento"')
         self.assertContains(respuesta, 'Renombrar')
         respuesta = self.client.get(reverse('admin:catalogo_producto_changelist'))
-        self.assertContains(respuesta, 'data-seccion="catalogo" aria-expanded="true"')
+        self.assertNotContains(respuesta, 'id="menu-alojamiento"')  # sus proyectos salen solo dentro de Alojamiento
 
 
 class BuscarYOrdenarTests(ConProyecto):

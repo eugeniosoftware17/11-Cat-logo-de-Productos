@@ -1,5 +1,5 @@
 {% extends "admin/base_site.html" %}
-{% load static %}
+{% load static catalogo %}
 {% block content %}
 {# Solo lo de adentro de #explorador se cambia al buscar, ordenar, entrar a una carpeta, subir o eliminar #}
 <div id="explorador" data-titulo="{{ title }}">
@@ -11,7 +11,7 @@
 <p class="peso">{% if actual %}Esta carpeta: <strong>{{ peso|filesizeformat }}</strong> en {{ total }} archivo{{ total|pluralize }} (con sus subcarpetas).
   Todo el proyecto: {{ peso_proyecto|filesizeformat }}.{% else %}Todo el proyecto: <strong>{{ peso|filesizeformat }}</strong> en {{ total }} archivo{{ total|pluralize }}.{% endif %}</p>
 
-<div class="barra">
+<div class="herramientas">
   {% if puede_cambiar %}
   <form method="post" enctype="multipart/form-data" id="subida" class="subida" data-peso-imagen="{{ peso_imagen }}" data-peso-documento="{{ peso_documento }}"
         data-destino="{% if actual %}{{ actual.nombre }}{% else %}{{ proyecto.nombre }}{% endif %}">{% csrf_token %}
@@ -45,13 +45,13 @@
 {% endif %}
 
 <form method="get" class="buscador" role="search">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+  {% icono 'buscar' %}
   <input type="search" name="q" value="{{ buscar }}" placeholder="Buscar en todo el proyecto…" aria-label="Buscar archivos y carpetas">
   {% if tipo %}<input type="hidden" name="tipo" value="{{ tipo }}">{% endif %}
   <input type="hidden" name="orden" value="{{ orden.valor }}">
   <button type="submit">Buscar</button>
 </form>
-<div class="pestanas filtros">
+<div class="dentro">
   {% for f in filtros %}<a href="{{ f.url }}"{% if f.activo %} class="activo" aria-current="true"{% endif %}>{{ f.texto }}</a>{% endfor %}
   {% if buscar %}<a href="?{% if tipo %}tipo={{ tipo }}&amp;{% endif %}orden={{ orden.valor }}" class="quitar">Quitar búsqueda «{{ buscar }}» ×</a>{% endif %}
 </div>
@@ -132,5 +132,5 @@
   </form>
 </dialog>
 {% endif %}
-<script src="{% static 'alojamiento.js' %}"></script>
+<script src="{% static 'alojamiento.js' %}?v=2"></script>
 {% endblock %}
