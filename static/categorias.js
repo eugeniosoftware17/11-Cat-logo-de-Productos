@@ -20,7 +20,7 @@
     caja.className = 'subcategoria';
     const titulo = document.createElement('label');
     titulo.htmlFor = select.id;
-    titulo.textContent = 'Subcategoría';
+    titulo.textContent = 'Subcategoría (opcional)';
     select.before(principal, caja);
     caja.append(titulo, select);
 
@@ -28,13 +28,12 @@
       const dentro = todas.filter((c) => principal.value && c.padre === principal.value);
       select.replaceChildren();
       if (dentro.length) {
-        select.add(new Option('Elige la subcategoría', ''));
+        select.add(new Option('Sin subcategoría', principal.value)); // si no elige ninguna, se guarda en la principal
         for (const c of dentro) select.add(new Option(c.nombre, c.id));
-        select.add(new Option('Sin subcategoría', principal.value));
       } else {
         select.add(new Option('', principal.value)); // la principal no tiene subcategorías: va en ella
       }
-      select.value = dentro.length ? valor : principal.value;
+      select.value = dentro.length && valor ? valor : principal.value;
       caja.hidden = !dentro.length;
     }
     principal.addEventListener('change', () => { llenar(); if (!caja.hidden) select.focus(); });
